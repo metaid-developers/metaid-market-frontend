@@ -38,7 +38,7 @@ export default defineConfig({
     baseNavigator: true,
     useLocalStorage: true,
   },
-  jsMinifier: "none",
+  esbuildMinifyIIFE: true,
   define: {
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
   },
