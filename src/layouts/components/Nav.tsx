@@ -7,6 +7,8 @@ import home2 from "@/assets/home2.svg";
 import inscribe1 from "@/assets/Inscribe1.svg";
 import inscribe2 from "@/assets/Inscribe2.svg";
 import launch from "@/assets/launch.svg";
+import swap1 from "@/assets/swap1.svg";
+import swap2 from "@/assets/swap2.svg";
 import Trans from "@/components/Trans";
 type MenuItem = Required<MenuProps>["items"][number];
 
@@ -30,10 +32,18 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
+  {
+    label: "Swap",
+    key: "/swap",
+    icon: swap2,
+    activeIvon: swap1,
+  },
 ];
 export default () => {
   const location = useLocation();
   const path = location.pathname;
+  const isItemActive = (key: string) =>
+    path === key || (key === "/swap" && path.startsWith("/swap/"));
   const onClick = (key: string) => {
     history.push(key);
   };
@@ -42,12 +52,12 @@ export default () => {
       {items.map((item) => (
         <div
           onClick={() => onClick(item.key)}
-          className={`nav ${item.className} ${path === item.key ? "active" : ""}`}
+          className={`nav ${item.className || ""} ${isItemActive(item.key) ? "active" : ""}`}
           key={item.key}
         >
           <img
             className="icon"
-            src={path === item.key ? item.activeIvon : item.icon}
+            src={isItemActive(item.key) ? item.activeIvon : item.icon}
             alt=""
           />{" "}
           <span className="text"><Trans>{item.label}</Trans></span>
@@ -60,12 +70,12 @@ export default () => {
           key: item.key,
           label: <div
             onClick={() => onClick(item.key)}
-            className={`nav ${item.className} ${path === item.key ? "active" : ""}`}
+            className={`nav ${item.className || ""} ${isItemActive(item.key) ? "active" : ""}`}
             key={item.key}
           >
             <img
               className="icon"
-              src={path === item.key ? item.activeIvon : item.icon}
+              src={isItemActive(item.key) ? item.activeIvon : item.icon}
               alt=""
             />{" "}
             <span className="text">{item.label}</span>

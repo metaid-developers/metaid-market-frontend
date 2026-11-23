@@ -7,6 +7,8 @@ export default defineConfig({
     { path: "/market/:tab/:mrc20Tab", component: "index" },
     { path: "/inscribe", component: "inscribe" },
     { path: "/launch", component: "launch" },
+    { path: "/swap", component: "swap" },
+    { path: "/swap/:poolId", component: "swap" },
     { path: "/sale", component: "sale" },
     { path: "/order", component: "detail" },
     { path: "/history", component: "history" },
@@ -41,5 +43,6 @@ export default defineConfig({
   esbuildMinifyIIFE: true,
   define: {
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
+    "process.env.METAID_SWAP_API_BASE": process.env.METAID_SWAP_API_BASE,
   },
 });

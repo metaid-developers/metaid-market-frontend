@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MetaID.market — Swap · Direction 3: Tactile Bento Studio</title>
+<style>
+  :root {
+    --bg: #000000;
+    --card: #10120f;
+    --card-2: #161914;
+    --card-3: #1d211a;
+    --bevel: rgba(255, 255, 255, 0.11);
+    --border: rgba(255, 255, 255, 0.075);
+    --lime: #d4f66b;
+    --lime-hover: #e2fa95;
+    --lime-tint: rgba(212, 246, 107, 0.09);
+    --lime-line: rgba(212, 246, 107, 0.30);
+    --text-1: #f5f6f1;
+    --text-2: rgba(245, 246, 241, 0.64);
+    --text-3: rgba(245, 246, 241, 0.38);
+    --warn: #f59e0b;
+    --danger: #f23a3a;
+    --font-sans: "HarmonyOS Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .header {
+    position: sticky; top: 0; z-index: 120;
+    padding: 14px 56px;
+    background: rgba(0,0,0,0.88);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .h-left { display: flex; align-items: center; gap: 44px; }
+  .navs { display: flex; align-items: center; gap: 32px; }
+  .nav {
+    font-size: 15px; font-weight: 700; color: rgba(255,255,255,0.8); cursor: pointer;
+  }
+  .nav.launch {
+    background: linear-gradient(90deg, #ff0f57 5%, #ff6224 108%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .nav.active { color: var(--lime); }
+  .h-right { display: flex; align-items: center; gap: 12px; }
+  .pill-btn {
+    padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card-2); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .wallet-pill {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 7px 14px; border-radius: 999px;
+    background: var(--card-2); border: 1px solid var(--lime-line);
+    font-size: 13px; font-weight: 600; color: var(--text-1);
+  }
+  .wallet-pill .bal { font-family: var(--font-mono); color: var(--lime); font-size: 12px; }
+
+  /* Main Bento Container */
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 28px 36px;
+  }
+
+  /* Editorial Masthead */
+  .masthead {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    margin-bottom: 14px; gap: 16px; flex-wrap: wrap;
+  }
+  .mast-title {
+    font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
+  }
+  .mast-sub {
+    margin-top: 6px; font-size: 13.5px; color: var(--text-2);
+  }
+  .mast-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 13px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-2);
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+
+  /* Horizontal Pool Strip */
+  .pool-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .pool-tile {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--bevel);
+    border-radius: 18px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .pool-tile:hover { border-color: rgba(255,255,255,0.16); background: var(--card-2); }
+  .pool-tile.active {
+    background: linear-gradient(160deg, rgba(212,246,107,0.10) 0%, var(--card) 70%);
+    border-color: var(--lime-line);
+    box-shadow: inset 0 1px 0 rgba(212,246,107,0.35);
+  }
+  .pt-top { display: flex; align-items: center; justify-content: space-between; }
+  .pt-pair { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14.5px; }
+  .pt-icons { display: flex; align-items: center; }
+  .tk-ico {
+    width: 24px; height: 24px; border-radius: 50%; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 800; color: #000;
+  }
+  .pt-icons > :last-child { margin-left: -7px; border: 2px solid var(--card); }
+  .pt-apr { font-family: var(--font-mono); font-size: 11px; color: var(--lime); background: var(--lime-tint); padding: 2px 7px; border-radius: 999px; }
+  .pt-bottom { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .pt-price { font-size: 13px; font-weight: 700; color: var(--text-1); }
+  .pt-tvl { font-size: 11px; color: var(--text-3); }
+
+  /* 12-Col Bento Grid */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .bento-left { grid-column: span 7; }
+  .bento-right { grid-column: span 5; display: flex; flex-direction: column; gap: 12px; }
+
+  /* Tactile Bento Card Base */
+  .bcard {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--bevel);
+    border-radius: 22px;
+    padding: 18px 20px;
+  }
+  .bcard.lime-card {
+    background: linear-gradient(155deg, rgba(212,246,107,0.12) 0%, #11140f 65%);
+    border-color: var(--lime-line);
+    box-shadow: inset 0 1px 0 rgba(212,246,107,0.32);
+  }
+
+  /* Left Studio Header */
+  .studio-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 18px; gap: 12px; flex-wrap: wrap;
+  }
+  .studio-tabs {
+    display: inline-flex; gap: 4px; background: #070807;
+    padding: 4px; border-radius: 14px; border: 1px solid var(--border);
+  }
+  .s-tab {
+    padding: 8px 16px; border-radius: 10px; border: none; background: transparent;
+    color: var(--text-2); font-size: 13.5px; font-weight: 700; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .s-tab.active { background: var(--card-3); color: var(--lime); }
+  .slip-group {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-3);
+  }
+  .slip-pill {
+    padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card-2); color: var(--text-2); font-family: var(--font-mono);
+    font-size: 11.5px; cursor: pointer;
+  }
+  .slip-pill.active { border-color: var(--lime); color: var(--lime); background: var(--lime-tint); }
+
+  /* Oversized Tactile Input Wells */
+  .t-well {
+    background: var(--card-2);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 18px;
+    padding: 18px 20px;
+    transition: border-color 0.18s;
+  }
+  .t-well:focus-within { border-color: var(--lime-line); }
+  .tw-top {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: var(--text-3); margin-bottom: 10px;
+  }
+  .tw-bal {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--font-mono); color: var(--text-2);
+  }
+  .tw-quick {
+    padding: 2px 7px; border-radius: 6px; border: none;
+    background: var(--lime-tint); color: var(--lime);
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .tw-main {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .big-input {
+    width: 100%; background: none; border: none; outline: none;
+    color: var(--text-1); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 36px; font-weight: 700; letter-spacing: -0.03em;
+  }
+  .big-out {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 36px; font-weight: 700; letter-spacing: -0.03em; color: var(--lime);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tk-badge {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 9px;
+    padding: 8px 14px 8px 9px; border-radius: 999px;
+    background: var(--card-3); border: 1px solid rgba(255,255,255,0.12);
+    font-size: 15px; font-weight: 800; color: var(--text-1);
+  }
+  .tw-foot {
+    margin-top: 10px; display: flex; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-3);
+  }
+
+  .lever-row {
+    height: 12px; display: flex; align-items: center; justify-content: center;
+    position: relative; z-index: 2;
+  }
+  .lever-btn {
+    width: 42px; height: 42px; border-radius: 14px;
+    background: var(--card); border: 3px solid var(--card);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.14);
+    color: var(--lime); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform 0.2s ease, box-shadow 0.15s;
+  }
+  .lever-btn:hover { box-shadow: 0 0 0 1px var(--lime); }
+
+  /* Horizontal Telemetry Summary Grid inside Studio */
+  .metric-strip {
+    margin-top: 16px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .m-cell {
+    background: #0a0b09; border: 1px solid var(--border);
+    border-radius: 13px; padding: 11px 12px;
+  }
+  .m-k { font-size: 11px; color: var(--text-3); margin-bottom: 4px; }
+  .m-v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 700; color: var(--text-1); }
+  .m-v.lime { color: var(--lime); }
+  .m-v.warn { color: var(--warn); }
+  .m-v.danger { color: var(--danger); }
+
+  .cta-primary {
+    width: 100%; margin-top: 16px; padding: 17px 22px;
+    border-radius: 16px; border: none;
+    background: var(--lime); color: #000;
+    font-size: 16px; font-weight: 800; cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .cta-primary:hover { background: var(--lime-hover); box-shadow: 0 10px 30px rgba(212,246,107,0.22); }
+  .cta-primary:disabled { background: var(--card-3); color: var(--text-3); cursor: not-allowed; box-shadow: none; }
+
+  /* Right Bento Cards */
+  .card-eyebrow {
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--text-3); font-weight: 700;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .lp-big {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 28px; font-weight: 800; color: var(--lime); line-height: 1.1;
+  }
+  .lp-split {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0;
+  }
+  .lp-box {
+    background: rgba(0,0,0,0.36); border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .lp-box-l { font-size: 11px; color: var(--text-3); margin-bottom: 3px; }
+  .lp-box-v { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--text-1); }
+  .lp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ghost-btn {
+    padding: 9px 12px; border-radius: 11px; border: 1px solid var(--lime-line);
+    background: rgba(212,246,107,0.08); color: var(--lime);
+    font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .ghost-btn:hover { background: rgba(212,246,107,0.18); }
+  .ghost-btn.sec { border-color: var(--border); background: rgba(255,255,255,0.04); color: var(--text-1); }
+  .ghost-btn.sec:hover { border-color: rgba(255,255,255,0.2); }
+
+  /* Reserve Health Visual Bar */
+  .ratio-bar {
+    height: 10px; border-radius: 999px; overflow: hidden;
+    display: flex; gap: 3px; margin: 12px 0 14px;
+  }
+  .ratio-seg-1 { flex: 1; background: var(--lime); border-radius: 999px 0 0 999px; }
+  .ratio-seg-2 { flex: 1; background: #38bdf8; border-radius: 0 999px 999px 0; }
+  .kv-list { display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; }
+  .kv-row { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); }
+  .kv-row strong { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-1); font-weight: 600; }
+
+  /* Verification & Activity Feed */
+  .proof-pill {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 13px; border-radius: 13px;
+    background: #090a08; border: 1px solid var(--border);
+    margin-bottom: 12px; font-size: 12px; color: var(--text-2);
+  }
+  .proof-shield {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--lime-tint); color: var(--lime);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .act-list { display: flex; flex-direction: column; gap: 8px; }
+  .act-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 11px; border-radius: 11px; background: var(--card-2);
+    font-family: var(--font-mono); font-size: 11.5px;
+  }
+  .act-tag { color: var(--lime); font-weight: 700; }
+
+  /* Remove Liquidity Range */
+  .rem-range-card {
+    background: var(--card-2); border: 1px solid var(--border);
+    border-radius: 18px; padding: 20px; margin-bottom: 14px;
+  }
+  .pct-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .pct-pill {
+    padding: 8px 0; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text-2); font-family: var(--font-mono);
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pct-pill.active, .pct-pill:hover { border-color: var(--lime); color: var(--lime); background: var(--lime-tint); }
+
+  /* Modal */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    backdrop-filter: blur(8px); z-index: 300; align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    width: 430px; max-width: 92vw; background: var(--card);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 22px;
+  }
+  .step-r {
+    display: flex; gap: 11px; align-items: center;
+    padding: 11px 12px; border-radius: 12px; background: var(--card-2);
+    border: 1px solid var(--border); margin-bottom: 8px; font-size: 12.5px;
+  }
+  .step-r.active { border-color: var(--lime); }
+  .step-r.done { border-color: rgba(212,246,107,0.3); }
+  .step-n {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--card-3);
+    color: var(--text-3); font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-r.active .step-n, .step-r.done .step-n { background: var(--lime); color: #000; }
+
+  .hidden { display: none !important; }
+  .footer-note {
+    margin-top: 26px; display: flex; justify-content: space-between;
+    font-size: 12px; color: var(--text-3); padding-top: 16px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="h-left">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" width="96" height="42" viewBox="0 0 100 44"><path d="M47.9409,12L43.4911,12.555556L43.4911,23.4444Q43.4911,25.1384,44.1477,26.6888Q44.7811,28.1847,45.9348,29.337Q47.0885,30.4893,48.5862,31.122Q50.1385,31.7778,51.8345,31.7778L51.8345,27.3333Q51.0408,27.3333,50.3196,27.0286Q49.6213,26.7336,49.0813,26.1943Q48.5413,25.655,48.2459,24.9575Q47.9409,24.2371,47.9409,23.4444L47.9409,19.55556L51.8345,19.55556L51.8345,15.11111L47.9409,15.11111L47.9409,12ZM12.9129,30.1111L17.0052,22.2708L17.688,31.7156L22.1262,31.3955L20.8647,13.94444L16.333,13.94444L11.0631,24.0409L5.79322,13.94444L1.26153,13.94444L4.24367e-7,31.3955L4.43825,31.7156L5.12101,22.2708L9.21332,30.1111L12.9129,30.1111ZM29.2295,31.3442Q30.7818,32,32.4778,32Q34.5133,32,36.3756,31.2132Q38.1605,30.4592,39.5385,29.0899L35.9747,26.3215Q35.3686,26.813,34.6422,27.1199Q33.6109,27.5556,32.4778,27.5556Q31.6842,27.5556,30.9629,27.2509Q30.2646,26.9558,29.7246,26.4165Q29.1847,25.8772,28.8893,25.1797Q28.8515,25.0904,28.8183,25L40.8212,25L40.8212,22.3333Q40.8212,20.62963,40.1554,19.10227Q39.5127,17.62776,38.3364,16.51194Q37.1809,15.41573,35.6758,14.82276Q34.1516,14.22222,32.4778,14.22222Q30.804,14.22222,29.2798,14.82276Q27.7748,15.41573,26.6192,16.51194Q25.4429,17.62776,24.8002,19.10227Q24.1344,20.62963,24.1344,22.3333L24.1344,23.6667Q24.1344,25.3606,24.791,26.9111Q25.4245,28.4069,26.5781,29.5592Q27.7318,30.7115,29.2295,31.3442ZM69.0775,15.11111L61.9578,15.11111Q60.2618,15.11111,58.7095,15.7669Q57.2118,16.3996,56.0581,17.55189Q54.9044,18.70418,54.271,20.20005Q53.6144,21.75051,53.6144,23.4444Q53.6144,25.1384,54.271,26.6888Q54.9044,28.1847,56.0581,29.337Q57.2118,30.4893,58.7095,31.122Q60.2618,31.7778,61.9578,31.7778L69.0775,31.7778L69.0775,15.11111ZM81.5369,15.11111L88.6566,15.11111Q90.3526,15.11111,91.9049,15.7669Q93.4026,16.3996,94.5563,17.55189Q95.71,18.70418,96.3434,20.20005Q97,21.75051,97,23.4444Q97,25.1384,96.3434,26.6888Q95.71,28.1847,94.5563,29.337Q93.4026,30.4893,91.9049,31.122Q90.3526,31.7778,88.6566,31.7778L81.5369,31.7778L81.5369,15.11111ZM72.7486,15.22222L77.8658,15.22222L77.8658,31.6667L72.7486,31.6667L72.7486,15.22222ZM36.0755,20.8764Q36.1023,20.93777,36.1266,21L28.829,21Q28.8534,20.93777,28.8801,20.8764Q29.1623,20.22907,29.6836,19.73454Q30.2121,19.23317,30.9126,18.95716Q31.65,18.66667,32.4778,18.66667Q33.3056,18.66667,34.043,18.95716Q34.7435,19.23317,35.272,19.73454Q35.7933,20.22907,36.0755,20.8764ZM61.9578,27.3333L64.6277,27.3333L64.6277,19.55556L61.9578,19.55556Q61.1641,19.55556,60.4429,19.86025Q59.7446,20.15526,59.2046,20.69458Q58.6646,21.2339,58.3693,21.93139Q58.0642,22.6518,58.0642,23.4444Q58.0642,24.2371,58.3693,24.9575Q58.6646,25.655,59.2046,26.1943Q59.7446,26.7336,60.4429,27.0286Q61.1642,27.3333,61.9578,27.3333ZM88.6566,27.3333L85.9867,27.3333L85.9867,19.55556L88.6566,19.55556Q89.4502,19.55556,90.1715,19.86025Q90.8698,20.15526,91.4098,20.69458Q91.9498,21.2339,92.2451,21.93139Q92.5502,22.6518,92.5502,23.4444Q92.5502,24.2371,92.2451,24.9575Q91.9498,25.655,91.4098,26.1943Q90.8698,26.7336,90.1715,27.0286Q89.4502,27.3333,88.6566,27.3333Z" fill-rule="evenodd" fill="#FFFFFF"/></svg>
+    <nav class="navs">
+      <div class="nav">Market</div>
+      <div class="nav">Inscribe</div>
+      <div class="nav launch">Launch Me</div>
+      <div class="nav active">Swap</div>
+    </nav>
+  </div>
+  <div class="h-right">
+    <button class="pill-btn" id="bLangBtn">中文</button>
+    <div class="wallet-pill">
+      <span class="live-dot"></span>
+      <span class="bal" id="bHdrBal">12.4820 SPACE</span>
+      <span>14C7a9…q23G</span>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="masthead">
+    <div>
+      <h1 class="mast-title">MVC Swap &amp; Liquidity Studio</h1>
+      <p class="mast-sub">Instant SPACE ⇄ MetaContract FT exchange powered by MVCSwap Core and local Metalet signing.</p>
+    </div>
+    <div class="mast-badge">
+      <span class="live-dot"></span>
+      <span>MVC Mainnet · 0.25% AMM · Zero Key Custody</span>
+    </div>
+  </div>
+
+  <!-- Horizontal Verified Pool Switcher Strip -->
+  <section class="pool-strip" id="bPoolStrip"></section>
+
+  <!-- 12-Col Bento Grid -->
+  <section class="bento-grid">
+    <!-- LEFT 7 COLS: Tactile Swap & LP Studio -->
+    <div class="bento-left bcard">
+      <div class="studio-head">
+        <div class="studio-tabs">
+          <button class="s-tab active" data-mode="swap">Swap</button>
+          <button class="s-tab" data-mode="add">Add Liquidity</button>
+          <button class="s-tab" data-mode="remove">Remove Liquidity</button>
+        </div>
+        <div class="slip-group">
+          <span>Slippage</span>
+          <button class="slip-pill" data-s="0.1">0.1%</button>
+          <button class="slip-pill active" data-s="0.5">0.5%</button>
+          <button class="slip-pill" data-s="1.0">1.0%</button>
+        </div>
+      </div>
+
+      <!-- SWAP VIEW -->
+      <div id="bSwapView">
+        <div class="t-well">
+          <div class="tw-top">
+            <span>You Pay</span>
+            <span class="tw-bal">Balance: <span id="bPayBal">12.4820</span> <button class="tw-quick" id="bPayMax">MAX</button></span>
+          </div>
+          <div class="tw-main">
+            <input class="big-input" id="bSwapIn" type="number" step="any" min="0" value="0.00002" />
+            <div class="tk-badge" id="bPayBadge"></div>
+          </div>
+          <div class="tw-foot">
+            <span id="bPayRaw">20,000 sats</span>
+            <span id="bPayRes">Pool Reserve: 0.00191011 SPACE</span>
+          </div>
+        </div>
+
+        <div class="lever-row">
+          <button class="lever-btn" id="bFlipBtn" title="Switch Swap Direction">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+          </button>
+        </div>
+
+        <div class="t-well">
+          <div class="tw-top">
+            <span>You Receive (Estimated)</span>
+            <span class="tw-bal">Balance: <span id="bRecvBal">24.8000</span></span>
+          </div>
+          <div class="tw-main">
+            <div class="big-out" id="bSwapOut">0.0000</div>
+            <div class="tk-badge" id="bRecvBadge"></div>
+          </div>
+          <div class="tw-foot">
+            <span id="bRecvRaw">0 raw</span>
+            <span id="bRecvRes">Pool Reserve: 13.0396 MVST</span>
+          </div>
+        </div>
+
+        <div class="metric-strip">
+          <div class="m-cell">
+            <div class="m-k">Spot Rate</div>
+            <div class="m-v" id="bRate">6,826.60</div>
+          </div>
+          <div class="m-cell">
+            <div class="m-k">Price Impact</div>
+            <div class="m-v lime" id="bImpact">0.42%</div>
+          </div>
+          <div class="m-cell">
+            <div class="m-k">Min Received</div>
+            <div class="m-v" id="bMinRecv">—</div>
+          </div>
+          <div class="m-cell">
+            <div class="m-k">Total Fee</div>
+            <div class="m-v">0.25%</div>
+          </div>
+        </div>
+
+        <button class="cta-primary" id="bSwapBtn">Swap SPACE for MVST</button>
+      </div>
+
+      <!-- ADD LIQUIDITY VIEW -->
+      <div id="bAddView" class="hidden">
+        <div class="t-well" style="margin-bottom:12px;">
+          <div class="tw-top">
+            <span>Deposit SPACE (50% Value)</span>
+            <span class="tw-bal">Balance: <span id="bAddSpBal">12.4820</span></span>
+          </div>
+          <div class="tw-main">
+            <input class="big-input" id="bAddSpIn" type="number" step="any" min="0" value="0.0001" />
+            <div class="tk-badge" id="bAddSpBadge"></div>
+          </div>
+          <div class="tw-foot"><span id="bAddSpRaw">10,000 sats</span><span>Matched proportionally</span></div>
+        </div>
+
+        <div class="t-well">
+          <div class="tw-top">
+            <span>Auto-Matched Token</span>
+            <span class="tw-bal">Balance: <span id="bAddTkBal">24.8000</span></span>
+          </div>
+          <div class="tw-main">
+            <div class="big-out" id="bAddTkOut">0.6827</div>
+            <div class="tk-badge" id="bAddTkBadge"></div>
+          </div>
+          <div class="tw-foot"><span id="bAddTkRaw">68,266,000 raw</span><span>Covenant Range 100%–105%</span></div>
+        </div>
+
+        <div class="metric-strip" style="grid-template-columns:repeat(3,1fr);">
+          <div class="m-cell"><div class="m-k">LP Minted</div><div class="m-v lime" id="bMintLp">6,287 LP</div></div>
+          <div class="m-cell"><div class="m-k">New Pool Share</div><div class="m-v" id="bNewShare">4.97%</div></div>
+          <div class="m-cell"><div class="m-k">LP Fee Earned</div><div class="m-v">0.20%</div></div>
+        </div>
+
+        <button class="cta-primary" id="bAddBtn">Deposit &amp; Mint LP Tokens</button>
+      </div>
+
+      <!-- REMOVE LIQUIDITY VIEW -->
+      <div id="bRemView" class="hidden">
+        <div class="rem-range-card">
+          <div class="tw-top">
+            <span>Select LP Share to Burn</span>
+            <span class="tw-bal">Available: <span id="bRemLpBal">12,010 LP</span></span>
+          </div>
+          <div style="font-family:var(--font-mono);font-size:44px;font-weight:800;color:var(--lime);line-height:1.05;margin:6px 0 14px;" id="bRemPctVal">50%</div>
+          <input type="range" id="bRemSlider" min="1" max="100" value="50" style="width:100%;accent-color:var(--lime);" />
+          <div class="pct-pills">
+            <button class="pct-pill" data-rp="25">25%</button>
+            <button class="pct-pill active" data-rp="50">50%</button>
+            <button class="pct-pill" data-rp="75">75%</button>
+            <button class="pct-pill" data-rp="100">MAX</button>
+          </div>
+        </div>
+
+        <div class="metric-strip" style="grid-template-columns:repeat(3,1fr);">
+          <div class="m-cell"><div class="m-k">Burn LP</div><div class="m-v" id="bBurnLp">6,005 LP</div></div>
+          <div class="m-cell"><div class="m-k">Claim SPACE</div><div class="m-v lime" id="bRetSp">0.00009550</div></div>
+          <div class="m-cell"><div class="m-k" id="bRetTkK">Claim MVST</div><div class="m-v lime" id="bRetTk">0.6520</div></div>
+        </div>
+
+        <button class="cta-primary" id="bRemBtn">Burn LP &amp; Withdraw Assets</button>
+      </div>
+    </div>
+
+    <!-- RIGHT 5 COLS: Stacked Insight Modules -->
+    <div class="bento-right">
+      <!-- Module 1: Your LP Position -->
+      <div class="bcard lime-card">
+        <div class="card-eyebrow">
+          <span>Your LP Position</span>
+          <span style="color:var(--lime);font-family:var(--font-mono)" id="rSharePct">10.00% Share</span>
+        </div>
+        <div class="lp-big" id="rLpBal">12,010 LP</div>
+        <div class="lp-split">
+          <div class="lp-box">
+            <div class="lp-box-l">Redeemable SPACE</div>
+            <div class="lp-box-v" id="rPosSp">0.00019101 SPACE</div>
+          </div>
+          <div class="lp-box">
+            <div class="lp-box-l" id="rPosTkLbl">Redeemable MVST</div>
+            <div class="lp-box-v" id="rPosTk">1.303956 MVST</div>
+          </div>
+        </div>
+        <div class="lp-actions">
+          <button class="ghost-btn" id="jumpAddBtn">+ Add Liquidity</button>
+          <button class="ghost-btn sec" id="jumpRemBtn">- Remove LP</button>
+        </div>
+      </div>
+
+      <!-- Module 2: Pool Reserve Balance -->
+      <div class="bcard">
+        <div class="card-eyebrow">
+          <span id="rPoolHealthTitle">SPACE / MVST Reserve Health</span>
+          <span style="color:var(--lime);font-family:var(--font-mono)" id="rPoolApr">APR 18.4%</span>
+        </div>
+        <div class="ratio-bar">
+          <div class="ratio-seg-1"></div>
+          <div class="ratio-seg-2"></div>
+        </div>
+        <div class="kv-list">
+          <div class="kv-row"><span>SPACE Reserve (R1)</span><strong id="rResSp">0.00191011 SPACE</strong></div>
+          <div class="kv-row"><span id="rResTkLbl">MVST Reserve (R2)</span><strong id="rResTk">13.0396 MVST</strong></div>
+          <div class="kv-row"><span>Fee Distribution</span><strong>0.20% LP · 0.05% Protocol</strong></div>
+          <div class="kv-row"><span>24H Pool Volume</span><strong id="rPoolVol">0.0421 SPACE</strong></div>
+        </div>
+      </div>
+
+      <!-- Module 3: Contract Proof & Recent Activity -->
+      <div class="bcard">
+        <div class="card-eyebrow">
+          <span>On-Chain Proof &amp; Activity</span>
+          <span style="color:var(--lime);font-family:var(--font-mono)">● Verified</span>
+        </div>
+        <div class="proof-pill">
+          <div class="proof-shield">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <div style="color:var(--text-1);font-weight:700;margin-bottom:2px;">SwapMain Whitelist · Metalet Local Sign</div>
+            <div style="font-family:var(--font-mono);font-size:11px;" id="rHeadTx">Head: d3fe4736…c251 · 84c4452c…</div>
+          </div>
+        </div>
+        <div class="act-list" id="rActList"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer-note">
+    <span>MetaID.market · MVC Native Constant-Product AMM</span>
+    <span style="font-family:var(--font-mono);color:var(--lime)">PROTOTYPE DIRECTION 3 · TACTILE BENTO STUDIO</span>
+  </div>
+</main>
+
+<!-- Signing Modal -->
+<div class="modal-bg" id="bSignModal">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <strong style="font-size:16px;">Confirm in Metalet Wallet</strong>
+      <button id="bCloseSign" style="background:none;border:none;color:var(--text-2);font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div id="bmSummary" style="font-size:13px;color:var(--text-2);margin-bottom:14px;"></div>
+    <div class="step-r active" id="bs1"><div class="step-n">1</div><div><strong>Lock Pool Head (FIFO Queue)</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">POST /api/v1/swap/session/start</div></div></div>
+    <div class="step-r" id="bs2"><div class="step-n">2</div><div><strong>Local Metalet SignTransaction</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">Zero private key exposure · P2PKH + FT</div></div></div>
+    <div class="step-r" id="bs3"><div class="step-n">3</div><div><strong>Broadcast to MVC Mainnet</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">Instant 0-conf UTXO chain</div></div></div>
+    <div id="bmTx" style="display:none;margin:10px 0;padding:11px;border-radius:11px;background:var(--lime-tint);border:1px solid var(--lime-line);font-family:var(--font-mono);font-size:11.5px;color:var(--lime);word-break:break-all;"></div>
+    <button class="cta-primary" id="bmRunBtn" style="margin-top:8px;">Sign with Metalet</button>
+  </div>
+</div>
+
+<script>
+const MVC_ICON = "data:image/png;base64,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";
+
+const POOLS = [
+  { id:"space-mvst", symbol:"MVST", name:"MVCSwap Test Token", color:"#38bdf8", rSpace:191011n, rToken:1303955585n, lpTotal:120100n, userLp:12010n, userTokenBal:24.8, vol24h:"0.0421 SPACE", apr:"18.4%", headTx:"d3fe473604bc7f223d98d0a8f48efbe6484cc6c3556a1c349cc6eea3ae7ec251" },
+  { id:"space-msp",  symbol:"MSP",  name:"MetaSwap Protocol",  color:"#a78bfa", rSpace:1845000000000n, rToken:142050000000000n, lpTotal:16188021000n, userLp:420000000n, userTokenBal:1840.5, vol24h:"3,240 SPACE", apr:"24.2%", headTx:"8a41e29f0bc47d2a914084c20f91a2e7114c0f9a23b18d7f63a8b942e12c091a" },
+  { id:"space-mc",   symbol:"MC",   name:"MetaContract Coin",  color:"#fb923c", rSpace:912000000000n,  rToken:45820000000000n,  lpTotal:6464830000n,  userLp:0n,         userTokenBal:312.0,  vol24h:"1,680 SPACE", apr:"15.8%", headTx:"4e90b712a83c54d1b6429e0f4c731a6258e9104d2f7a1b3c8d4e9217a30f6b12" },
+  { id:"space-show", symbol:"SHOW", name:"Show3 Social Token", color:"#f472b6", rSpace:482000000000n,  rToken:294000000000000n, lpTotal:11904110000n, userLp:0n,         userTokenBal:14500,  vol24h:"815 SPACE",   apr:"12.1%", headTx:"7c21d8f4a63091b2e4c78a129d40f3b816a2e9c40f73b21a58d0e4c9a12b73e0" }
+];
+
+const ACTS = [
+  { tag:"REMOVE LP", desc:"3,772 LP → 0.000060 SPACE", tx:"d3fe4736…c251" },
+  { tag:"ADD LP",    desc:"+3,772 LP (SPACE/MVST)",   tx:"10d5cb19…144f" },
+  { tag:"SWAP",      desc:"0.02 SPACE → 1.359 MVST",  tx:"639327bf…0107" }
+];
+
+let s = {
+  poolIdx: 0,
+  mode: "swap",
+  spaceToToken: true,
+  slippage: 0.5,
+  userSpaceBal: 12.4820,
+  remPct: 50,
+  pendingFn: null
+};
+
+function fmt(n, d=6) {
+  if (!isFinite(n) || n === 0) return "0";
+  if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return n.toFixed(Math.min(d, 8)).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function quote(p, amt, s2t) {
+  const inRaw = BigInt(Math.max(0, Math.floor(amt * 1e8)));
+  if (inRaw <= 0n) return { inRaw:0n, outRaw:0n, out:0, impact:0, spot:Number(p.rToken)/Number(p.rSpace) };
+  const rIn = s2t ? p.rSpace : p.rToken;
+  const rOut = s2t ? p.rToken : p.rSpace;
+  const eff = inRaw * 9975n;
+  const outRaw = (eff * rOut) / (rIn * 10000n + eff);
+  const spotOut = Number(inRaw) * Number(rOut) / Number(rIn);
+  const impact = spotOut > 0 ? Math.max(0, (1 - Number(outRaw)/spotOut)*100) : 0;
+  return { inRaw, outRaw, out:Number(outRaw)/1e8, impact, spot:Number(p.rToken)/Number(p.rSpace) };
+}
+
+function badge(sym, isSp, color) {
+  return isSp
+    ? `<img class="tk-ico" src="${MVC_ICON}" alt="SPACE"/><span>SPACE</span>`
+    : `<span class="tk-ico" style="background:${color}">${sym.slice(0,2)}</span><span>${sym}</span>`;
+}
+
+function render() {
+  const p = POOLS[s.poolIdx];
+  document.getElementById("bHdrBal").textContent = `${s.userSpaceBal.toFixed(4)} SPACE`;
+
+  // Horizontal Pool Tiles
+  document.getElementById("bPoolStrip").innerHTML = POOLS.map((pl, i) => `
+    <div class="pool-tile ${i===s.poolIdx ? "active" : ""}" data-pi="${i}">
+      <div class="pt-top">
+        <div class="pt-pair">
+          <div class="pt-icons">
+            <img class="tk-ico" src="${MVC_ICON}"/>
+            <span class="tk-ico" style="background:${pl.color}">${pl.symbol.slice(0,2)}</span>
+          </div>
+          <span>SPACE / ${pl.symbol}</span>
+        </div>
+        <span class="pt-apr">${pl.apr}</span>
+      </div>
+      <div class="pt-bottom">
+        <span class="pt-price">1 = ${fmt(Number(pl.rToken)/Number(pl.rSpace), 2)} ${pl.symbol}</span>
+        <span class="pt-tvl">TVL ${fmt((Number(pl.rSpace)/1e8)*2, 4)} SP</span>
+      </div>
+    </div>
+  `).join("");
+  document.querySelectorAll(".pool-tile").forEach(el => el.addEventListener("click", () => {
+    s.poolIdx = Number(el.dataset.pi);
+    document.getElementById("bSwapIn").value = s.poolIdx === 0 ? "0.0002" : "10";
+    document.getElementById("bAddSpIn").value = s.poolIdx === 0 ? "0.0001" : "5";
+    render();
+  }));
+
+  // Swap View
+  const amt = parseFloat(document.getElementById("bSwapIn").value) || 0;
+  const q = quote(p, amt, s.spaceToToken);
+  const ps = s.spaceToToken ? "SPACE" : p.symbol;
+  const rs = s.spaceToToken ? p.symbol : "SPACE";
+
+  document.getElementById("bPayBal").textContent = fmt(s.spaceToToken ? s.userSpaceBal : p.userTokenBal, 6);
+  document.getElementById("bRecvBal").textContent = fmt(s.spaceToToken ? p.userTokenBal : s.userSpaceBal, 6);
+  document.getElementById("bPayBadge").innerHTML = badge(ps, s.spaceToToken, p.color);
+  document.getElementById("bRecvBadge").innerHTML = badge(rs, !s.spaceToToken, p.color);
+  document.getElementById("bPayRaw").textContent = `${q.inRaw.toLocaleString()} ${s.spaceToToken ? "sats" : "raw"}`;
+  document.getElementById("bRecvRaw").textContent = `${q.outRaw.toLocaleString()} ${s.spaceToToken ? "raw" : "sats"}`;
+  document.getElementById("bPayRes").textContent = s.spaceToToken ? `Pool Reserve: ${fmt(Number(p.rSpace)/1e8, 8)} SPACE` : `Pool Reserve: ${fmt(Number(p.rToken)/1e8, 4)} ${p.symbol}`;
+  document.getElementById("bRecvRes").textContent = s.spaceToToken ? `Pool Reserve: ${fmt(Number(p.rToken)/1e8, 4)} ${p.symbol}` : `Pool Reserve: ${fmt(Number(p.rSpace)/1e8, 8)} SPACE`;
+  document.getElementById("bSwapOut").textContent = q.out > 0 ? fmt(q.out, 8) : "0.0000";
+  document.getElementById("bRate").textContent = `${fmt(q.spot, 2)} ${p.symbol}`;
+  const imp = document.getElementById("bImpact");
+  imp.textContent = `${q.impact.toFixed(2)}%`;
+  imp.className = "m-v " + (q.impact > 5 ? "danger" : q.impact > 2 ? "warn" : "lime");
+  document.getElementById("bMinRecv").textContent = `${fmt(q.out*(1-s.slippage/100), 6)} ${rs}`;
+  document.getElementById("bSwapBtn").textContent = amt > 0 ? `Swap ${fmt(amt,6)} ${ps} → ${rs}` : "Enter an amount";
+  document.getElementById("bSwapBtn").disabled = amt <= 0;
+
+  // Add View
+  const addSp = parseFloat(document.getElementById("bAddSpIn").value) || 0;
+  const addSpR = BigInt(Math.floor(addSp*1e8)), addTkR = (addSpR*p.rToken)/p.rSpace, lpM = (addSpR*p.lpTotal)/p.rSpace;
+  document.getElementById("bAddSpBal").textContent = fmt(s.userSpaceBal, 6);
+  document.getElementById("bAddTkBal").textContent = fmt(p.userTokenBal, 6);
+  document.getElementById("bAddSpBadge").innerHTML = badge("SPACE", true, "");
+  document.getElementById("bAddTkBadge").innerHTML = badge(p.symbol, false, p.color);
+  document.getElementById("bAddSpRaw").textContent = `${addSpR.toLocaleString()} sats`;
+  document.getElementById("bAddTkOut").textContent = fmt(Number(addTkR)/1e8, 6);
+  document.getElementById("bAddTkRaw").textContent = `${addTkR.toLocaleString()} raw`;
+  document.getElementById("bMintLp").textContent = `${lpM.toLocaleString()} LP`;
+  document.getElementById("bNewShare").textContent = `${((Number(p.userLp+lpM)/Number(p.lpTotal+lpM))*100).toFixed(2)}%`;
+
+  // Remove View
+  const burn = (p.userLp * BigInt(s.remPct)) / 100n;
+  const rsp = (burn*p.rSpace)/p.lpTotal, rtk = (burn*p.rToken)/p.lpTotal;
+  document.getElementById("bRemLpBal").textContent = `${p.userLp.toLocaleString()} LP`;
+  document.getElementById("bRemPctVal").textContent = `${s.remPct}%`;
+  document.getElementById("bBurnLp").textContent = `${burn.toLocaleString()} LP`;
+  document.getElementById("bRetSp").textContent = `${fmt(Number(rsp)/1e8, 8)} SP`;
+  document.getElementById("bRetTkK").textContent = `Claim ${p.symbol}`;
+  document.getElementById("bRetTk").textContent = `${fmt(Number(rtk)/1e8, 4)} ${p.symbol}`;
+  document.getElementById("bRemBtn").disabled = burn <= 0n;
+
+  // Right Module 1: LP Position
+  const share = (Number(p.userLp)/Number(p.lpTotal))*100;
+  const posSp = Number((p.userLp*p.rSpace)/p.lpTotal)/1e8;
+  const posTk = Number((p.userLp*p.rToken)/p.lpTotal)/1e8;
+  document.getElementById("rSharePct").textContent = `${share.toFixed(2)}% Share`;
+  document.getElementById("rLpBal").textContent = `${p.userLp.toLocaleString()} LP`;
+  document.getElementById("rPosSp").textContent = `${fmt(posSp, 8)} SPACE`;
+  document.getElementById("rPosTkLbl").textContent = `Redeemable ${p.symbol}`;
+  document.getElementById("rPosTk").textContent = `${fmt(posTk, 6)} ${p.symbol}`;
+
+  // Right Module 2: Pool Reserve Health
+  document.getElementById("rPoolHealthTitle").textContent = `SPACE / ${p.symbol} Reserve Health`;
+  document.getElementById("rPoolApr").textContent = `APR ${p.apr}`;
+  document.getElementById("rResSp").textContent = `${fmt(Number(p.rSpace)/1e8, 8)} SPACE`;
+  document.getElementById("rResTkLbl").textContent = `${p.symbol} Reserve (R2)`;
+  document.getElementById("rResTk").textContent = `${fmt(Number(p.rToken)/1e8, 4)} ${p.symbol}`;
+  document.getElementById("rPoolVol").textContent = p.vol24h;
+
+  // Right Module 3: Proof & Activity
+  document.getElementById("rHeadTx").textContent = `Head: ${p.headTx.slice(0,8)}…${p.headTx.slice(-4)} · 84c4452c…`;
+  document.getElementById("rActList").innerHTML = ACTS.slice(0,3).map(a => `
+    <div class="act-row">
+      <span class="act-tag">${a.tag}</span>
+      <span style="color:var(--text-2)">${a.desc}</span>
+      <span style="color:var(--text-3)">${a.tx}</span>
+    </div>
+  `).join("");
+}
+
+function setMode(m) {
+  s.mode = m;
+  document.querySelectorAll(".s-tab").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  document.getElementById("bSwapView").classList.toggle("hidden", m !== "swap");
+  document.getElementById("bAddView").classList.toggle("hidden", m !== "add");
+  document.getElementById("bRemView").classList.toggle("hidden", m !== "remove");
+}
+
+function openSign(html, fn) {
+  s.pendingFn = fn;
+  document.getElementById("bmSummary").innerHTML = html;
+  document.getElementById("bmTx").style.display = "none";
+  ["bs1","bs2","bs3"].forEach(id => document.getElementById(id).className = "step-r");
+  document.getElementById("bs1").classList.add("active");
+  const btn = document.getElementById("bmRunBtn");
+  btn.disabled = false; btn.dataset.done = "0"; btn.textContent = "Sign with Metalet";
+  document.getElementById("bSignModal").classList.add("open");
+}
+
+document.getElementById("bmRunBtn").addEventListener("click", () => {
+  const btn = document.getElementById("bmRunBtn");
+  if (btn.dataset.done === "1") { document.getElementById("bSignModal").classList.remove("open"); return; }
+  btn.disabled = true; btn.textContent = "Signing with Metalet…";
+  document.getElementById("bs1").className = "step-r done";
+  document.getElementById("bs2").className = "step-r active";
+  setTimeout(() => {
+    document.getElementById("bs2").className = "step-r done";
+    document.getElementById("bs3").className = "step-r active";
+    setTimeout(() => {
+      document.getElementById("bs3").className = "step-r done";
+      const txid = Array.from({length:64}, () => "0123456789abcdef"[Math.floor(Math.random()*16)]).join("");
+      if (s.pendingFn) s.pendingFn(txid);
+      const txEl = document.getElementById("bmTx");
+      txEl.textContent = `Confirmed on MVC Mainnet · ${txid}`;
+      txEl.style.display = "block";
+      btn.disabled = false; btn.dataset.done = "1"; btn.textContent = "Done";
+      render();
+    }, 520);
+  }, 550);
+});
+
+document.querySelectorAll(".s-tab").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll(".slip-pill").forEach(b => b.addEventListener("click", () => {
+  s.slippage = parseFloat(b.dataset.s);
+  document.querySelectorAll(".slip-pill").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+document.getElementById("bSwapIn").addEventListener("input", render);
+document.getElementById("bAddSpIn").addEventListener("input", render);
+document.getElementById("bFlipBtn").addEventListener("click", () => {
+  s.spaceToToken = !s.spaceToToken;
+  document.getElementById("bSwapIn").value = s.spaceToToken ? (s.poolIdx===0 ? "0.0002" : "10") : (s.poolIdx===0 ? "1.0" : "500");
+  render();
+});
+document.getElementById("bPayMax").addEventListener("click", () => {
+  const p = POOLS[s.poolIdx];
+  document.getElementById("bSwapIn").value = s.spaceToToken ? Math.min(s.userSpaceBal, Number(p.rSpace)/1e8 * 0.25).toFixed(6) : p.userTokenBal.toFixed(4);
+  render();
+});
+document.getElementById("bRemSlider").addEventListener("input", e => { s.remPct = Number(e.target.value); render(); });
+document.querySelectorAll(".pct-pill").forEach(b => b.addEventListener("click", () => {
+  s.remPct = Number(b.dataset.rp); document.getElementById("bRemSlider").value = s.remPct;
+  document.querySelectorAll(".pct-pill").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+document.getElementById("jumpAddBtn").addEventListener("click", () => setMode("add"));
+document.getElementById("jumpRemBtn").addEventListener("click", () => setMode("remove"));
+document.getElementById("bCloseSign").addEventListener("click", () => document.getElementById("bSignModal").classList.remove("open"));
+
+document.getElementById("bSwapBtn").addEventListener("click", () => {
+  const p = POOLS[s.poolIdx], amt = parseFloat(document.getElementById("bSwapIn").value)||0, q = quote(p, amt, s.spaceToToken);
+  const ps = s.spaceToToken ? "SPACE" : p.symbol, rs = s.spaceToToken ? p.symbol : "SPACE";
+  openSign(`Swap <strong style="color:#fff">${fmt(amt,6)} ${ps}</strong> → <strong style="color:var(--lime)">${fmt(q.out,6)} ${rs}</strong>`, txid => {
+    if (s.spaceToToken) { s.userSpaceBal -= amt; p.userTokenBal += q.out; p.rSpace += q.inRaw; p.rToken -= q.outRaw; }
+    else { p.userTokenBal -= amt; s.userSpaceBal += q.out; p.rToken += q.inRaw; p.rSpace -= q.outRaw; }
+    p.headTx = txid;
+    ACTS.unshift({ tag:"SWAP", desc:`${fmt(amt,5)} ${ps} → ${fmt(q.out,4)} ${rs}`, tx:`${txid.slice(0,8)}…${txid.slice(-4)}` });
+  });
+});
+
+document.getElementById("bAddBtn").addEventListener("click", () => {
+  const p = POOLS[s.poolIdx], sp = parseFloat(document.getElementById("bAddSpIn").value)||0;
+  const spR = BigInt(Math.floor(sp*1e8)), tkR = (spR*p.rToken)/p.rSpace, lpM = (spR*p.lpTotal)/p.rSpace;
+  openSign(`Deposit <strong style="color:#fff">${fmt(sp,6)} SPACE</strong> + <strong style="color:#fff">${fmt(Number(tkR)/1e8,5)} ${p.symbol}</strong> → <strong style="color:var(--lime)">+${lpM.toLocaleString()} LP</strong>`, txid => {
+    s.userSpaceBal -= sp; p.rSpace += spR; p.rToken += tkR; p.lpTotal += lpM; p.userLp += lpM; p.headTx = txid;
+    ACTS.unshift({ tag:"ADD LP", desc:`+${lpM.toLocaleString()} LP (SPACE/${p.symbol})`, tx:`${txid.slice(0,8)}…${txid.slice(-4)}` });
+  });
+});
+
+document.getElementById("bRemBtn").addEventListener("click", () => {
+  const p = POOLS[s.poolIdx], burn = (p.userLp*BigInt(s.remPct))/100n;
+  const rsp = (burn*p.rSpace)/p.lpTotal, rtk = (burn*p.rToken)/p.lpTotal;
+  openSign(`Burn <strong style="color:#fff">${burn.toLocaleString()} LP</strong> → <strong style="color:var(--lime)">${fmt(Number(rsp)/1e8,6)} SPACE + ${fmt(Number(rtk)/1e8,4)} ${p.symbol}</strong>`, txid => {
+    p.userLp -= burn; p.lpTotal -= burn; p.rSpace -= rsp; p.rToken -= rtk;
+    s.userSpaceBal += Number(rsp)/1e8; p.userTokenBal += Number(rtk)/1e8; p.headTx = txid;
+    ACTS.unshift({ tag:"REMOVE LP", desc:`${burn.toLocaleString()} LP → ${fmt(Number(rsp)/1e8,5)} SP`, tx:`${txid.slice(0,8)}…${txid.slice(-4)}` });
+  });
+});
+
+render();
+</script>
+</body>
+</html>

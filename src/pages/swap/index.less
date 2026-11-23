@@ -1,0 +1,886 @@
+.swapPage {
+  width: 100%;
+  min-height: calc(100vh - 130px);
+  background: #000000;
+  color: #f5f6f1;
+  padding: 20px 28px 56px;
+  box-sizing: border-box;
+
+  --card: #10120f;
+  --card-2: #161914;
+  --card-3: #1d211a;
+  --bevel: rgba(255, 255, 255, 0.11);
+  --border: rgba(255, 255, 255, 0.08);
+  --lime: #d4f66b;
+  --lime-hover: #e2fa95;
+  --lime-tint: rgba(212, 246, 107, 0.1);
+  --lime-line: rgba(212, 246, 107, 0.32);
+  --text-1: #f5f6f1;
+  --text-2: rgba(245, 246, 241, 0.64);
+  --text-3: rgba(245, 246, 241, 0.4);
+  --warn: #f59e0b;
+  --danger: #f23a3a;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  /* Editorial Masthead */
+  .masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .mastTitle {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    margin: 0;
+    color: var(--text-1);
+  }
+
+  .mastSub {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--text-2);
+  }
+
+  .mastRight {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .mastBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .liveDot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lime);
+    box-shadow: 0 0 8px var(--lime);
+    flex-shrink: 0;
+  }
+
+  .mvcWalletBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--card-2);
+    border: 1px solid var(--lime-line);
+    color: var(--text-1);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+
+    &:hover {
+      background: var(--card-3);
+      border-color: var(--lime);
+    }
+
+    .bal {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--lime);
+    }
+  }
+
+  .refreshBtn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      border-color: var(--lime-line);
+      color: var(--lime);
+    }
+  }
+
+  /* Horizontal Pool Strip */
+  .poolStrip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 340px));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .poolTile {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--bevel);
+    border-radius: 18px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+      background: var(--card-2);
+    }
+
+    &.active {
+      background: linear-gradient(160deg, rgba(212, 246, 107, 0.1) 0%, var(--card) 72%);
+      border-color: var(--lime-line);
+      box-shadow: inset 0 1px 0 rgba(212, 246, 107, 0.35);
+    }
+  }
+
+  .ptTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ptPair {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 800;
+    font-size: 14.5px;
+    white-space: nowrap;
+  }
+
+  .ptIcons {
+    display: flex;
+    align-items: center;
+
+    > :last-child {
+      margin-left: -7px;
+      border: 2px solid var(--card);
+    }
+  }
+
+  .tkIco {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+    color: #000000;
+    flex-shrink: 0;
+  }
+
+  .ptTag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--lime);
+    background: var(--lime-tint);
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .ptBottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    gap: 8px;
+  }
+
+  .ptPrice {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+
+  .ptTvl {
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  /* 12-Col Bento Grid */
+  .bentoGrid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .bentoLeft {
+    grid-column: span 7;
+  }
+
+  .bentoRight {
+    grid-column: span 5;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Tactile Bento Card Base */
+  .bcard {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--bevel);
+    border-radius: 22px;
+    padding: 20px 22px;
+
+    &.limeCard {
+      background: linear-gradient(155deg, rgba(212, 246, 107, 0.12) 0%, #11140f 65%);
+      border-color: var(--lime-line);
+      box-shadow: inset 0 1px 0 rgba(212, 246, 107, 0.32);
+    }
+  }
+
+  /* Left Studio Header */
+  .studioHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .studioTabs {
+    display: inline-flex;
+    gap: 4px;
+    background: #070807;
+    padding: 4px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+  }
+
+  .sTab {
+    padding: 8px 16px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      color: var(--text-1);
+    }
+
+    &.active {
+      background: var(--card-3);
+      color: var(--lime);
+    }
+  }
+
+  .slipGroup {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+
+  .slipPill {
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+
+    &:hover {
+      color: var(--text-1);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    &.active {
+      border-color: var(--lime);
+      color: var(--lime);
+      background: var(--lime-tint);
+    }
+  }
+
+  /* Tactile Input Wells */
+  .tWell {
+    background: var(--card-2);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 18px;
+    padding: 18px 20px;
+    transition: border-color 0.18s ease;
+
+    &:focus-within {
+      border-color: var(--lime-line);
+    }
+  }
+
+  .twTop {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-3);
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .twBal {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+
+  .twQuick {
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: none;
+    background: var(--lime-tint);
+    color: var(--lime);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(212, 246, 107, 0.22);
+    }
+  }
+
+  .twMain {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .bigInput {
+    width: 100%;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text-1);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.18);
+    }
+  }
+
+  .bigOut {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--lime);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tkBadge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px 8px 9px;
+    border-radius: 999px;
+    background: var(--card-3);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-1);
+  }
+
+  .twFoot {
+    margin-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    color: var(--text-3);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .leverRow {
+    height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
+  }
+
+  .leverBtn {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: var(--card);
+    border: 3px solid var(--card);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+    color: var(--lime);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.15s ease;
+
+    &:hover {
+      box-shadow: 0 0 0 1px var(--lime);
+      transform: rotate(180deg);
+    }
+  }
+
+  /* Horizontal Telemetry Summary Grid */
+  .metricStrip {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+
+    &.cols3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .mCell {
+    background: #0a0b09;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 11px 12px;
+  }
+
+  .mK {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-bottom: 4px;
+  }
+
+  .mV {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.lime {
+      color: var(--lime);
+    }
+    &.warn {
+      color: var(--warn);
+    }
+    &.danger {
+      color: var(--danger);
+    }
+  }
+
+  .quoteError {
+    margin-top: 12px;
+    padding: 10px 13px;
+    border-radius: 12px;
+    background: rgba(242, 58, 58, 0.1);
+    border: 1px solid rgba(242, 58, 58, 0.35);
+    color: #ff8080;
+    font-size: 12.5px;
+  }
+
+  .ctaPrimary {
+    width: 100%;
+    margin-top: 16px;
+    padding: 16px 22px;
+    border-radius: 16px;
+    border: none;
+    background: var(--lime);
+    color: #000000;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.16s ease;
+
+    &:hover:not(:disabled) {
+      background: var(--lime-hover);
+      box-shadow: 0 10px 30px rgba(212, 246, 107, 0.22);
+    }
+
+    &:disabled {
+      background: var(--card-3);
+      color: var(--text-3);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+  }
+
+  /* Remove Liquidity Range */
+  .remRangeCard {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+  }
+
+  .remPctVal {
+    font-family: var(--mono);
+    font-size: 42px;
+    font-weight: 800;
+    color: var(--lime);
+    line-height: 1.05;
+    margin: 6px 0 14px;
+  }
+
+  .remSlider {
+    width: 100%;
+    accent-color: var(--lime);
+    cursor: pointer;
+  }
+
+  .pctPills {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .pctPill {
+    padding: 8px 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &.active,
+    &:hover {
+      border-color: var(--lime);
+      color: var(--lime);
+      background: var(--lime-tint);
+    }
+  }
+
+  /* Right Bento Cards */
+  .cardEyebrow {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-3);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+
+  .lpBig {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--lime);
+    line-height: 1.1;
+  }
+
+  .lpSplit {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 14px 0;
+  }
+
+  .lpBox {
+    background: rgba(0, 0, 0, 0.36);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+
+  .lpBoxL {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-bottom: 3px;
+  }
+
+  .lpBoxV {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+
+  .lpActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .ghostBtn {
+    padding: 9px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--lime-line);
+    background: rgba(212, 246, 107, 0.08);
+    color: var(--lime);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(212, 246, 107, 0.18);
+    }
+
+    &.sec {
+      border-color: var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-1);
+
+      &:hover {
+        border-color: rgba(255, 255, 255, 0.22);
+      }
+    }
+  }
+
+  /* Reserve Health Visual Bar */
+  .ratioBar {
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    gap: 3px;
+    margin: 10px 0 14px;
+  }
+
+  .ratioSeg1 {
+    flex: 1;
+    background: var(--lime);
+    border-radius: 999px 0 0 999px;
+  }
+
+  .ratioSeg2 {
+    flex: 1;
+    background: #38bdf8;
+    border-radius: 0 999px 999px 0;
+  }
+
+  .kvList {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12.5px;
+  }
+
+  .kvRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-2);
+    gap: 8px;
+
+    strong {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-1);
+      font-weight: 600;
+    }
+  }
+
+  /* Verification & Activity Feed */
+  .proofPill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 13px;
+    background: #090a08;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .proofShield {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--lime-tint);
+    color: var(--lime);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .actList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .actRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--card-2);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--text-2);
+    transition: background 0.14s ease;
+
+    &:hover {
+      background: var(--card-3);
+    }
+  }
+
+  .actTag {
+    color: var(--lime);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .emptyHint {
+    padding: 16px;
+    text-align: center;
+    border-radius: 12px;
+    background: #090a08;
+    border: 1px dashed var(--border);
+    color: var(--text-3);
+    font-size: 12px;
+  }
+
+  /* Signing Modal */
+  .signModalBody {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .signSummary {
+    font-size: 13.5px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  .stepRow {
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: #161914;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12.5px;
+
+    &.active {
+      border-color: #d4f66b;
+      background: rgba(212, 246, 107, 0.06);
+    }
+
+    &.done {
+      border-color: rgba(212, 246, 107, 0.3);
+    }
+  }
+
+  .stepNum {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #1d211a;
+    color: rgba(255, 255, 255, 0.45);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &.lit {
+      background: #d4f66b;
+      color: #000000;
+    }
+  }
+
+  .txConfirmBox {
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(212, 246, 107, 0.1);
+    border: 1px solid rgba(212, 246, 107, 0.32);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #d4f66b;
+    word-break: break-all;
+
+    a {
+      color: #d4f66b;
+      text-decoration: underline;
+    }
+  }
+
+  @media (max-width: 1024px) {
+    padding: 16px 16px 40px;
+
+    .bentoGrid {
+      grid-template-columns: 1fr;
+    }
+    .bentoLeft,
+    .bentoRight {
+      grid-column: span 1;
+    }
+    .metricStrip {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .bigInput,
+    .bigOut {
+      font-size: 26px;
+    }
+  }
+}

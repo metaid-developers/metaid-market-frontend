@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MetaID.market — Swap · Direction 2: Pro AMM Terminal</title>
+<style>
+  :root {
+    --bg: #000000;
+    --panel: #0a0c09;
+    --panel-2: #11140f;
+    --panel-3: #181c15;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --lime: #d4f66b;
+    --lime-hover: #e1fa93;
+    --lime-soft: rgba(212, 246, 107, 0.10);
+    --lime-line: rgba(212, 246, 107, 0.32);
+    --cyan: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #f23a3a;
+    --text-1: #f4f6f0;
+    --text-2: rgba(244, 246, 240, 0.65);
+    --text-3: rgba(244, 246, 240, 0.38);
+    --font-sans: "HarmonyOS Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 120;
+    padding: 10px 28px;
+    background: rgba(0, 0, 0, 0.94);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .h-left { display: flex; align-items: center; gap: 36px; }
+  .navs { display: flex; align-items: center; gap: 28px; }
+  .nav {
+    font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.78);
+    cursor: pointer; transition: color 0.15s;
+  }
+  .nav:hover { color: #fff; }
+  .nav.launch {
+    background: linear-gradient(90deg, #ff0f57 5%, #ff6224 108%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .nav.active { color: var(--lime); }
+  .h-right { display: flex; align-items: center; gap: 10px; }
+  .chip-btn {
+    padding: 6px 11px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text-2); font-size: 12px; font-weight: 600;
+    cursor: pointer; font-family: var(--font-mono);
+  }
+  .chip-btn:hover { border-color: var(--line-strong); color: var(--text-1); }
+  .wallet-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 6px;
+    background: var(--panel-2); border: 1px solid var(--lime-line);
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-1);
+  }
+  .dot-live {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--lime);
+    box-shadow: 0 0 8px var(--lime);
+  }
+
+  /* Ticker Ribbon */
+  .ticker-ribbon {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    height: 40px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    overflow: hidden;
+    gap: 12px;
+  }
+  .ticker-pairs { display: flex; align-items: center; gap: 6px; }
+  .ticker-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 11px; border-radius: 5px;
+    border: 1px solid transparent; background: transparent;
+    color: var(--text-2); font-size: 12px; font-family: var(--font-mono);
+    cursor: pointer; transition: all 0.14s; white-space: nowrap;
+  }
+  .ticker-pill:hover { background: var(--panel-2); color: var(--text-1); }
+  .ticker-pill.active {
+    background: var(--lime-soft);
+    border-color: var(--lime-line);
+    color: var(--lime);
+  }
+  .ticker-pill .chg { font-size: 11px; color: #4ade80; }
+  .ticker-status {
+    display: flex; align-items: center; gap: 14px;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-3); white-space: nowrap;
+  }
+  .ticker-status strong { color: var(--lime); font-weight: 600; }
+
+  /* 2-Column Pro Grid */
+  .workspace {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1.48fr) 406px;
+    min-height: calc(100vh - 102px);
+  }
+
+  /* Left Telemetry Column */
+  .left-pane {
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Pair KPI Strip */
+  .pair-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .pair-title {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .pair-icons { display: flex; align-items: center; }
+  .tk-ico {
+    width: 26px; height: 26px; border-radius: 50%; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 800; color: #000;
+  }
+  .pair-icons > :last-child { margin-left: -7px; border: 2px solid var(--panel); }
+  .pair-h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+  .pair-badge {
+    font-family: var(--font-mono); font-size: 10.5px; padding: 2px 7px;
+    border-radius: 4px; background: var(--lime-soft); color: var(--lime);
+    border: 1px solid var(--lime-line);
+  }
+  .kpi-row {
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+  }
+  .kpi { display: flex; flex-direction: column; gap: 2px; }
+  .kpi-l { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+  .kpi-v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: var(--text-1); }
+  .kpi-v.lime { color: var(--lime); }
+
+  /* Interactive AMM Curve Canvas Section */
+  .chart-panel {
+    padding: 16px 24px 18px;
+    border-bottom: 1px solid var(--line);
+    background: #050605;
+  }
+  .chart-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .chart-tabs { display: inline-flex; gap: 4px; background: var(--panel-2); padding: 3px; border-radius: 6px; border: 1px solid var(--line); }
+  .chart-tab {
+    padding: 5px 11px; border-radius: 4px; border: none; background: transparent;
+    color: var(--text-2); font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .chart-tab.active { background: var(--panel-3); color: var(--lime); }
+  .curve-legend {
+    display: flex; align-items: center; gap: 14px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-2);
+  }
+  .leg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .curve-box {
+    width: 100%;
+    height: 248px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgba(212,246,107,0.03) 0%, rgba(0,0,0,0) 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .curve-svg { width: 100%; height: 100%; display: block; }
+  .curve-hud {
+    position: absolute; top: 10px; right: 12px;
+    background: rgba(10, 12, 9, 0.88);
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    padding: 8px 11px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .curve-hud span { color: var(--text-3); }
+  .curve-hud strong { color: var(--lime); }
+
+  /* Bottom Telemetry Table */
+  .table-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+  }
+  .table-tabs {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+    height: 42px;
+  }
+  .t-tab-group { display: flex; gap: 22px; height: 100%; }
+  .t-tab {
+    background: none; border: none; color: var(--text-2);
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    height: 100%; position: relative;
+  }
+  .t-tab:hover { color: var(--text-1); }
+  .t-tab.active { color: var(--lime); }
+  .t-tab.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+    height: 2px; background: var(--lime);
+  }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%; border-collapse: collapse;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px;
+  }
+  th {
+    text-align: left; padding: 10px 16px;
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-3); border-bottom: 1px solid var(--line); font-weight: 600;
+  }
+  th:first-child, td:first-child { padding-left: 24px; }
+  th:last-child, td:last-child { padding-right: 24px; text-align: right; }
+  td {
+    padding: 11px 16px; border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text-1);
+  }
+  tr:hover td { background: rgba(255,255,255,0.025); }
+  tr.active-row td { background: rgba(212, 246, 107, 0.05); }
+  .tag-buy { color: var(--lime); background: var(--lime-soft); padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+  .tag-sell { color: #fb923c; background: rgba(251,146,60,0.14); padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+  .tag-lp { color: var(--cyan); background: rgba(56,189,248,0.14); padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+  .row-act {
+    padding: 4px 9px; border-radius: 4px; border: 1px solid var(--line-strong);
+    background: var(--panel-2); color: var(--text-1); font-size: 11px; font-weight: 700;
+    cursor: pointer; font-family: var(--font-sans);
+  }
+  .row-act:hover { border-color: var(--lime); color: var(--lime); }
+
+  /* Right Sticky Execution Dock */
+  .right-dock {
+    background: var(--panel);
+    padding: 18px 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dock-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    background: var(--panel-2); padding: 3px; border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  .dock-tab {
+    padding: 8px 0; border-radius: 6px; border: none; background: transparent;
+    color: var(--text-2); font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .dock-tab.active { background: var(--lime); color: #000; }
+
+  .input-block {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .input-block:focus-within { border-color: var(--lime-line); }
+  .ib-top {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11.5px; color: var(--text-3); margin-bottom: 8px;
+  }
+  .ib-bal { font-family: var(--font-mono); color: var(--text-2); }
+  .ib-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ib-num {
+    width: 100%; background: none; border: none; outline: none;
+    color: var(--text-1); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 24px; font-weight: 700;
+  }
+  .ib-out {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 24px; font-weight: 700; color: var(--lime);
+  }
+  .ib-token {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px 5px 6px; border-radius: 7px;
+    background: var(--panel-3); border: 1px solid var(--line-strong);
+    font-size: 13px; font-weight: 700; color: var(--text-1); flex-shrink: 0;
+  }
+  .pct-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px;
+  }
+  .pct-btn {
+    padding: 5px 0; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text-2); font-family: var(--font-mono);
+    font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .pct-btn:hover, .pct-btn.active { border-color: var(--lime); color: var(--lime); background: var(--lime-soft); }
+
+  .swap-flip-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 4px;
+  }
+  .flip-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 6px;
+    border: 1px solid var(--line-strong); background: var(--panel-2);
+    color: var(--lime); font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .flip-pill:hover { border-color: var(--lime); }
+  .slip-inline {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-3);
+  }
+  .slip-mini {
+    padding: 3px 6px; border-radius: 4px; border: 1px solid var(--line);
+    background: transparent; color: var(--text-2); font-family: var(--font-mono);
+    font-size: 11px; cursor: pointer;
+  }
+  .slip-mini.active { border-color: var(--lime); color: var(--lime); background: var(--lime-soft); }
+
+  .order-spec {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: #060706;
+    display: flex; flex-direction: column; gap: 8px;
+    font-size: 12px;
+  }
+  .spec-row {
+    display: flex; justify-content: space-between; align-items: center; color: var(--text-2);
+  }
+  .spec-row strong {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-weight: 600; color: var(--text-1);
+  }
+  .spec-row strong.lime { color: var(--lime); }
+  .spec-row strong.warn { color: var(--warn); }
+  .spec-row strong.danger { color: var(--danger); }
+
+  .exec-btn {
+    width: 100%; padding: 14px; border-radius: 10px; border: none;
+    background: var(--lime); color: #000;
+    font-size: 15px; font-weight: 800; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .exec-btn:hover { background: var(--lime-hover); }
+  .exec-btn:disabled { background: var(--panel-3); color: var(--text-3); cursor: not-allowed; }
+
+  .security-foot {
+    margin-top: auto;
+    padding: 11px 12px;
+    border-radius: 8px;
+    border: 1px dashed rgba(212, 246, 107, 0.24);
+    background: rgba(212, 246, 107, 0.04);
+    font-size: 11.5px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+  .security-foot strong { color: var(--lime); }
+
+  /* Modal */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(6px); z-index: 300; align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    width: 420px; max-width: 92vw; background: var(--panel-2);
+    border: 1px solid var(--line-strong); border-radius: 14px; padding: 20px;
+  }
+  .step-item {
+    display: flex; gap: 10px; align-items: center;
+    padding: 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); margin-bottom: 8px; font-size: 12.5px;
+  }
+  .step-item.active { border-color: var(--lime); }
+  .step-item.done { border-color: rgba(212,246,107,0.3); opacity: 0.9; }
+  .step-dot {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--panel-3);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--text-3);
+  }
+  .step-item.active .step-dot, .step-item.done .step-dot { background: var(--lime); color: #000; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="h-left">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" width="90" height="38" viewBox="0 0 100 44"><path d="M47.9409,12L43.4911,12.555556L43.4911,23.4444Q43.4911,25.1384,44.1477,26.6888Q44.7811,28.1847,45.9348,29.337Q47.0885,30.4893,48.5862,31.122Q50.1385,31.7778,51.8345,31.7778L51.8345,27.3333Q51.0408,27.3333,50.3196,27.0286Q49.6213,26.7336,49.0813,26.1943Q48.5413,25.655,48.2459,24.9575Q47.9409,24.2371,47.9409,23.4444L47.9409,19.55556L51.8345,19.55556L51.8345,15.11111L47.9409,15.11111L47.9409,12ZM12.9129,30.1111L17.0052,22.2708L17.688,31.7156L22.1262,31.3955L20.8647,13.94444L16.333,13.94444L11.0631,24.0409L5.79322,13.94444L1.26153,13.94444L4.24367e-7,31.3955L4.43825,31.7156L5.12101,22.2708L9.21332,30.1111L12.9129,30.1111ZM29.2295,31.3442Q30.7818,32,32.4778,32Q34.5133,32,36.3756,31.2132Q38.1605,30.4592,39.5385,29.0899L35.9747,26.3215Q35.3686,26.813,34.6422,27.1199Q33.6109,27.5556,32.4778,27.5556Q31.6842,27.5556,30.9629,27.2509Q30.2646,26.9558,29.7246,26.4165Q29.1847,25.8772,28.8893,25.1797Q28.8515,25.0904,28.8183,25L40.8212,25L40.8212,22.3333Q40.8212,20.62963,40.1554,19.10227Q39.5127,17.62776,38.3364,16.51194Q37.1809,15.41573,35.6758,14.82276Q34.1516,14.22222,32.4778,14.22222Q30.804,14.22222,29.2798,14.82276Q27.7748,15.41573,26.6192,16.51194Q25.4429,17.62776,24.8002,19.10227Q24.1344,20.62963,24.1344,22.3333L24.1344,23.6667Q24.1344,25.3606,24.791,26.9111Q25.4245,28.4069,26.5781,29.5592Q27.7318,30.7115,29.2295,31.3442ZM69.0775,15.11111L61.9578,15.11111Q60.2618,15.11111,58.7095,15.7669Q57.2118,16.3996,56.0581,17.55189Q54.9044,18.70418,54.271,20.20005Q53.6144,21.75051,53.6144,23.4444Q53.6144,25.1384,54.271,26.6888Q54.9044,28.1847,56.0581,29.337Q57.2118,30.4893,58.7095,31.122Q60.2618,31.7778,61.9578,31.7778L69.0775,31.7778L69.0775,15.11111ZM81.5369,15.11111L88.6566,15.11111Q90.3526,15.11111,91.9049,15.7669Q93.4026,16.3996,94.5563,17.55189Q95.71,18.70418,96.3434,20.20005Q97,21.75051,97,23.4444Q97,25.1384,96.3434,26.6888Q95.71,28.1847,94.5563,29.337Q93.4026,30.4893,91.9049,31.122Q90.3526,31.7778,88.6566,31.7778L81.5369,31.7778L81.5369,15.11111ZM72.7486,15.22222L77.8658,15.22222L77.8658,31.6667L72.7486,31.6667L72.7486,15.22222ZM36.0755,20.8764Q36.1023,20.93777,36.1266,21L28.829,21Q28.8534,20.93777,28.8801,20.8764Q29.1623,20.22907,29.6836,19.73454Q30.2121,19.23317,30.9126,18.95716Q31.65,18.66667,32.4778,18.66667Q33.3056,18.66667,34.043,18.95716Q34.7435,19.23317,35.272,19.73454Q35.7933,20.22907,36.0755,20.8764ZM61.9578,27.3333L64.6277,27.3333L64.6277,19.55556L61.9578,19.55556Q61.1641,19.55556,60.4429,19.86025Q59.7446,20.15526,59.2046,20.69458Q58.6646,21.2339,58.3693,21.93139Q58.0642,22.6518,58.0642,23.4444Q58.0642,24.2371,58.3693,24.9575Q58.6646,25.655,59.2046,26.1943Q59.7446,26.7336,60.4429,27.0286Q61.1642,27.3333,61.9578,27.3333ZM88.6566,27.3333L85.9867,27.3333L85.9867,19.55556L88.6566,19.55556Q89.4502,19.55556,90.1715,19.86025Q90.8698,20.15526,91.4098,20.69458Q91.9498,21.2339,92.2451,21.93139Q92.5502,22.6518,92.5502,23.4444Q92.5502,24.2371,92.2451,24.9575Q91.9498,25.655,91.4098,26.1943Q90.8698,26.7336,90.1715,27.0286Q89.4502,27.3333,88.6566,27.3333Z" fill-rule="evenodd" fill="#FFFFFF"/></svg>
+    <nav class="navs">
+      <div class="nav">Market</div>
+      <div class="nav">Inscribe</div>
+      <div class="nav launch">Launch Me</div>
+      <div class="nav active">Swap</div>
+    </nav>
+  </div>
+  <div class="h-right">
+    <button class="chip-btn" id="langBtn">EN / 中文</button>
+    <div class="wallet-chip">
+      <span class="dot-live"></span>
+      <span id="hdrBal" style="color:var(--lime)">12.4820 SPACE</span>
+      <span style="color:var(--text-3)">|</span>
+      <span>14C7a9…q23G</span>
+    </div>
+  </div>
+</header>
+
+<!-- Live Pool Ticker Ribbon -->
+<div class="ticker-ribbon">
+  <div class="ticker-pairs" id="tickerBar"></div>
+  <div class="ticker-status">
+    <span>ENGINE <strong>MVCSwap</strong></span>
+    <span>FEE <strong>0.25%</strong></span>
+    <span>QUEUE <strong>FIFO 0-conf</strong></span>
+    <span style="color:var(--lime)">DIR 2 · PRO TERMINAL</span>
+  </div>
+</div>
+
+<!-- 2-Column Asymmetric Workstation -->
+<div class="workspace">
+  <!-- LEFT 62%: Market Telemetry, AMM Curve & On-Chain Tables -->
+  <section class="left-pane">
+    <div class="pair-strip">
+      <div class="pair-title">
+        <div class="pair-icons" id="pairIcons"></div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pair-h1" id="pairTitle">SPACE / MVST</span>
+            <span class="pair-badge">SwapMain 84c4452c…</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-3);font-family:var(--font-mono);" id="pairSubtitle">MVCSwap Test Token · Head d3fe4736…c251</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <span class="kpi-l">Spot Price</span>
+          <span class="kpi-v lime" id="kpiSpot">6,826.60 MVST</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-l">SPACE Reserve</span>
+          <span class="kpi-v" id="kpiR1">0.00191011 SPACE</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-l">Token Reserve</span>
+          <span class="kpi-v" id="kpiR2">13.0396 MVST</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-l">24H Vol</span>
+          <span class="kpi-v" id="kpiVol">0.0421 SPACE</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-l">LP APR</span>
+          <span class="kpi-v lime" id="kpiApr">18.4%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive AMM Curve Visualization -->
+    <div class="chart-panel">
+      <div class="chart-head">
+        <div class="chart-tabs">
+          <button class="chart-tab active" data-chart="curve">AMM Depth Curve (x · y = k)</button>
+          <button class="chart-tab" data-chart="price">Spot History (24H)</button>
+        </div>
+        <div class="curve-legend">
+          <span><i class="leg-dot" style="background:var(--cyan)"></i>Current Reserve</span>
+          <span><i class="leg-dot" style="background:var(--lime)"></i>Post-Swap State</span>
+          <span id="curveImpactBadge" style="color:var(--lime)">Impact 0.42%</span>
+        </div>
+      </div>
+      <div class="curve-box">
+        <svg class="curve-svg" id="ammSvg" viewBox="0 0 820 248" preserveAspectRatio="none"></svg>
+        <div class="curve-hud">
+          <div><span>Invariant k:</span> <strong id="hudK">2.49e14</strong></div>
+          <div><span>Before:</span> <strong id="hudBefore" style="color:var(--cyan)">191,011 sats</strong></div>
+          <div><span>After:</span> <strong id="hudAfter">211,011 sats</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Tabbed Telemetry Table -->
+    <div class="table-panel">
+      <div class="table-tabs">
+        <div class="t-tab-group">
+          <button class="t-tab active" data-ttab="txs">Recent Mainnet Swaps &amp; LP</button>
+          <button class="t-tab" data-ttab="pools">Verified Pools (4)</button>
+          <button class="t-tab" data-ttab="positions">My LP Positions</button>
+        </div>
+        <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">MVC Mainnet · Real Verified Hashes</span>
+      </div>
+
+      <div class="table-wrap" id="tabTxs">
+        <table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Pair</th>
+              <th>Input</th>
+              <th>Output</th>
+              <th>Mainnet TxID</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap hidden" id="tabPools">
+        <table>
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th>SPACE Reserve</th>
+              <th>Token Reserve</th>
+              <th>TVL (SPACE)</th>
+              <th>LP APR</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="poolTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap hidden" id="tabPositions">
+        <table>
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th>Your LP Balance</th>
+              <th>Pool Share</th>
+              <th>Redeemable SPACE</th>
+              <th>Redeemable Token</th>
+              <th>Manage</th>
+            </tr>
+          </thead>
+          <tbody id="posTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT 38%: Sticky Execution Dock -->
+  <aside class="right-dock">
+    <div class="dock-tabs">
+      <button class="dock-tab active" data-dock="swap">Swap</button>
+      <button class="dock-tab" data-dock="add">Add LP</button>
+      <button class="dock-tab" data-dock="remove">Remove LP</button>
+    </div>
+
+    <!-- SWAP DOCK -->
+    <div id="dockSwap">
+      <div class="input-block">
+        <div class="ib-top">
+          <span>Pay Amount</span>
+          <span class="ib-bal">Bal: <span id="dPayBal">12.4820</span></span>
+        </div>
+        <div class="ib-main">
+          <input class="ib-num" id="dSwapIn" type="number" step="any" min="0" value="0.00002" />
+          <div class="ib-token" id="dPayToken"></div>
+        </div>
+        <div class="pct-bar">
+          <button class="pct-btn" data-fill="0.25">25%</button>
+          <button class="pct-btn" data-fill="0.50">50%</button>
+          <button class="pct-btn" data-fill="0.75">75%</button>
+          <button class="pct-btn" data-fill="1">MAX</button>
+        </div>
+      </div>
+
+      <div class="swap-flip-row" style="margin:10px 0;">
+        <button class="flip-pill" id="dFlipBtn">⇄ Flip Direction</button>
+        <div class="slip-inline">
+          <span>Slip:</span>
+          <button class="slip-mini" data-s="0.1">0.1%</button>
+          <button class="slip-mini active" data-s="0.5">0.5%</button>
+          <button class="slip-mini" data-s="1.0">1.0%</button>
+        </div>
+      </div>
+
+      <div class="input-block" style="margin-bottom:12px;">
+        <div class="ib-top">
+          <span>Estimated Output</span>
+          <span class="ib-bal">Bal: <span id="dRecvBal">24.8000</span></span>
+        </div>
+        <div class="ib-main">
+          <div class="ib-out" id="dSwapOut">0.0000</div>
+          <div class="ib-token" id="dRecvToken"></div>
+        </div>
+      </div>
+
+      <div class="order-spec" style="margin-bottom:12px;">
+        <div class="spec-row"><span>Execution Price</span><strong id="dRate">1 SPACE = 6,826.60 MVST</strong></div>
+        <div class="spec-row"><span>Price Impact</span><strong class="lime" id="dImpact">0.42%</strong></div>
+        <div class="spec-row"><span>Minimum Received</span><strong id="dMinRecv">—</strong></div>
+        <div class="spec-row"><span>AMM Fee (0.20% LP + 0.05%)</span><strong id="dFee">0.25%</strong></div>
+        <div class="spec-row"><span>Pool Lock</span><strong class="lime">Per-Pool FIFO Serial</strong></div>
+      </div>
+
+      <button class="exec-btn" id="dSwapExec">Execute Swap via Metalet</button>
+    </div>
+
+    <!-- ADD LP DOCK -->
+    <div id="dockAdd" class="hidden">
+      <div class="input-block" style="margin-bottom:10px;">
+        <div class="ib-top"><span>Deposit SPACE</span><span class="ib-bal">Bal: <span id="dAddSpBal">12.4820</span></span></div>
+        <div class="ib-main">
+          <input class="ib-num" id="dAddSpIn" type="number" step="any" min="0" value="0.0001" />
+          <div class="ib-token" id="dAddSpTok"></div>
+        </div>
+      </div>
+      <div class="input-block" style="margin-bottom:12px;">
+        <div class="ib-top"><span>Matched Token (100%–105% Covenant)</span><span class="ib-bal">Bal: <span id="dAddTkBal">24.8000</span></span></div>
+        <div class="ib-main">
+          <div class="ib-out" id="dAddTkOut">0.6827</div>
+          <div class="ib-token" id="dAddTkTok"></div>
+        </div>
+      </div>
+      <div class="order-spec" style="margin-bottom:12px;">
+        <div class="spec-row"><span>LP Tokens Minted</span><strong class="lime" id="dMintLp">6,287 LP</strong></div>
+        <div class="spec-row"><span>New Pool Share</span><strong id="dNewShare">4.97%</strong></div>
+        <div class="spec-row"><span>LP Fee Yield</span><strong>0.20% of volume</strong></div>
+      </div>
+      <button class="exec-btn" id="dAddExec">Sign &amp; Add Liquidity</button>
+    </div>
+
+    <!-- REMOVE LP DOCK -->
+    <div id="dockRemove" class="hidden">
+      <div class="input-block" style="margin-bottom:12px;">
+        <div class="ib-top"><span>Burn LP Percentage</span><span class="ib-bal">LP: <span id="dRemLpBal">12,010</span></span></div>
+        <div style="font-family:var(--font-mono);font-size:34px;font-weight:800;color:var(--lime);margin:4px 0 10px;" id="dRemPctText">50%</div>
+        <input type="range" id="dRemRange" min="1" max="100" value="50" style="width:100%;accent-color:var(--lime);" />
+        <div class="pct-bar">
+          <button class="pct-btn rem-p" data-rp="25">25%</button>
+          <button class="pct-btn rem-p active" data-rp="50">50%</button>
+          <button class="pct-btn rem-p" data-rp="75">75%</button>
+          <button class="pct-btn rem-p" data-rp="100">MAX</button>
+        </div>
+      </div>
+      <div class="order-spec" style="margin-bottom:12px;">
+        <div class="spec-row"><span>LP Burned</span><strong id="dBurnLp">6,005 LP</strong></div>
+        <div class="spec-row"><span>Claim SPACE</span><strong class="lime" id="dRetSp">0.00009550 SPACE</strong></div>
+        <div class="spec-row"><span id="dRetTkLbl">Claim MVST</span><strong class="lime" id="dRetTk">0.651977 MVST</strong></div>
+      </div>
+      <button class="exec-btn" id="dRemExec">Sign &amp; Remove Liquidity</button>
+    </div>
+
+    <div class="security-foot">
+      <strong>Non-Custodial Metalet Protocol:</strong> Transactions are constructed from the locked pool UTXO head and signed locally in your browser via <code>window.metaidwallet.signTransaction</code>. MetaID.market never holds private keys.
+    </div>
+  </aside>
+</div>
+
+<!-- Signing Modal -->
+<div class="modal-bg" id="signModal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <strong style="font-size:15px;">Metalet Non-Custodial Execution</strong>
+      <button id="closeSign" style="background:none;border:none;color:var(--text-2);font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div id="mSummary" style="font-size:12.5px;color:var(--text-2);margin-bottom:14px;"></div>
+    <div class="step-item active" id="ms1"><div class="step-dot">1</div><div><strong>Lock Pool Head</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">POST /api/v1/swap/session/start</div></div></div>
+    <div class="step-item" id="ms2"><div class="step-dot">2</div><div><strong>Metalet SignTransaction</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">P2PKH + MetaContract FT senderSig</div></div></div>
+    <div class="step-item" id="ms3"><div class="step-dot">3</div><div><strong>Broadcast to MVC Mainnet</strong><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono)">0-conf UTXO chain update</div></div></div>
+    <div id="mTx" style="display:none;margin:10px 0;padding:10px;border-radius:6px;background:var(--lime-soft);border:1px solid var(--lime-line);font-family:var(--font-mono);font-size:11.5px;color:var(--lime);word-break:break-all;"></div>
+    <button class="exec-btn" id="mRunBtn">Confirm &amp; Sign in Metalet</button>
+  </div>
+</div>
+
+<script>
+const MVC_ICON = "data:image/png;base64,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";
+
+const POOLS = [
+  { id:"space-mvst", symbol:"MVST", name:"MVCSwap Test Token", color:"#38bdf8", rSpace:191011n, rToken:1303955585n, lpTotal:120100n, userLp:12010n, userTokenBal:24.8, vol24h:"0.0421 SPACE", apr:"18.4%", chg:"+4.12%", headTx:"d3fe473604bc7f223d98d0a8f48efbe6484cc6c3556a1c349cc6eea3ae7ec251" },
+  { id:"space-msp",  symbol:"MSP",  name:"MetaSwap Protocol",  color:"#a78bfa", rSpace:1845000000000n, rToken:142050000000000n, lpTotal:16188021000n, userLp:420000000n, userTokenBal:1840.5, vol24h:"3,240 SPACE", apr:"24.2%", chg:"+6.85%", headTx:"8a41e29f0bc47d2a914084c20f91a2e7114c0f9a23b18d7f63a8b942e12c091a" },
+  { id:"space-mc",   symbol:"MC",   name:"MetaContract Coin",  color:"#fb923c", rSpace:912000000000n,  rToken:45820000000000n,  lpTotal:6464830000n,  userLp:0n,         userTokenBal:312.0,  vol24h:"1,680 SPACE", apr:"15.8%", chg:"+1.94%", headTx:"4e90b712a83c54d1b6429e0f4c731a6258e9104d2f7a1b3c8d4e9217a30f6b12" },
+  { id:"space-show", symbol:"SHOW", name:"Show3 Social Token", color:"#f472b6", rSpace:482000000000n,  rToken:294000000000000n, lpTotal:11904110000n, userLp:0n,         userTokenBal:14500,  vol24h:"815 SPACE",   apr:"12.1%", chg:"+0.78%", headTx:"7c21d8f4a63091b2e4c78a129d40f3b816a2e9c40f73b21a58d0e4c9a12b73e0" }
+];
+
+const TXS = [
+  { type:"REMOVE LP", cls:"tag-lp",   pair:"SPACE/MVST", input:"3,772 LP",        output:"0.00006001 SPACE + 0.4097 MVST", txid:"d3fe473604bc7f223d98d0a8f48efbe6484cc6c3556a1c349cc6eea3ae7ec251", status:"Confirmed" },
+  { type:"ADD LP",    cls:"tag-lp",   pair:"SPACE/MVST", input:"0.000060 SPACE",  output:"+3,772 LP",                      txid:"10d5cb193b83118caa525d5575a680c74c626d5f9f9392c858fd463154e3144f", status:"Confirmed" },
+  { type:"BUY MVST",  cls:"tag-buy",  pair:"SPACE/MVST", input:"0.020000 SPACE",  output:"1.3591 MVST",                    txid:"639327bfd65fe3f0c5db9cb19aa757afbdcaee26a10edc3dbb3002968c200107", status:"Confirmed" },
+  { type:"SELL MVST", cls:"tag-sell", pair:"SPACE/MVST", input:"1.3591 MVST",     output:"0.019656 SPACE",                 txid:"2ea617bceb53b5e944eaeb1d0f4afe89f33339157c12149d0d7b4c601400a94f", status:"Confirmed" },
+  { type:"BUY MVST",  cls:"tag-buy",  pair:"SPACE/MVST", input:"0.000100 SPACE",  output:"1.5334 MVST",                    txid:"09f391f1585f5533e8269a1ba0d2ebf5f118b9454f5d671fc31f394e458c465b", status:"Confirmed" }
+];
+
+let st = {
+  poolIdx: 0,
+  dock: "swap",
+  chartMode: "curve",
+  tableTab: "txs",
+  spaceToToken: true,
+  slippage: 0.5,
+  userSpaceBal: 12.4820,
+  remPct: 50,
+  pendingFn: null
+};
+
+function fmt(n, d=6) {
+  if (!isFinite(n) || n === 0) return "0";
+  if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return n.toFixed(Math.min(d, 8)).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function quote(p, amt, s2t) {
+  const inRaw = BigInt(Math.max(0, Math.floor(amt * 1e8)));
+  if (inRaw <= 0n) return { inRaw:0n, outRaw:0n, out:0, impact:0, projFee:0n, spot: Number(p.rToken)/Number(p.rSpace) };
+  const rIn = s2t ? p.rSpace : p.rToken;
+  const rOut = s2t ? p.rToken : p.rSpace;
+  const eff = inRaw * 9975n;
+  const outRaw = (eff * rOut) / (rIn * 10000n + eff);
+  const projFee = (inRaw * 5n) / 10000n;
+  const spotOut = Number(inRaw) * Number(rOut) / Number(rIn);
+  const impact = spotOut > 0 ? Math.max(0, (1 - Number(outRaw)/spotOut)*100) : 0;
+  return { inRaw, outRaw, out: Number(outRaw)/1e8, impact, projFee, spot: Number(p.rToken)/Number(p.rSpace) };
+}
+
+function tokHtml(sym, isSp, color) {
+  return isSp
+    ? `<img class="tk-ico" src="${MVC_ICON}" alt="SPACE" /><span>SPACE</span>`
+    : `<span class="tk-ico" style="background:${color}">${sym.slice(0,2)}</span><span>${sym}</span>`;
+}
+
+function renderCurve(p, q) {
+  const svg = document.getElementById("ammSvg");
+  const W = 820, H = 248, padL = 56, padR = 26, padT = 20, padB = 34;
+  const pw = W - padL - padR, ph = H - padT - padB;
+
+  if (st.chartMode === "price") {
+    // 24H spot price chart
+    const base = Number(p.rToken)/Number(p.rSpace);
+    const pts = [0.95, 0.962, 0.958, 0.975, 0.99, 0.984, 1.005, 1.018, 1.012, 1.028, 1.019, 1.0];
+    const minP = Math.min(...pts)*0.99, maxP = Math.max(...pts)*1.01;
+    let d = "", area = "";
+    pts.forEach((v, i) => {
+      const x = padL + (i/(pts.length-1))*pw;
+      const y = padT + (1 - (v-minP)/(maxP-minP))*ph;
+      d += (i===0 ? `M${x},${y}` : ` L${x},${y}`);
+      area += (i===0 ? `M${x},${H-padB} L${x},${y}` : ` L${x},${y}`);
+    });
+    area += ` L${padL+pw},${H-padB} Z`;
+    svg.innerHTML = `
+      <defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d4f66b" stop-opacity="0.28"/><stop offset="100%" stop-color="#d4f66b" stop-opacity="0"/></linearGradient></defs>
+      ${[0,0.25,0.5,0.75,1].map(t => `<line x1="${padL}" y1="${padT+t*ph}" x2="${W-padR}" y2="${padT+t*ph}" stroke="rgba(255,255,255,0.06)" />`).join("")}
+      <path d="${area}" fill="url(#gArea)" />
+      <path d="${d}" fill="none" stroke="#d4f66b" stroke-width="2.2" />
+      <text x="${padL}" y="${H-10}" fill="rgba(255,255,255,0.4)" font-family="monospace" font-size="11">24H AGO</text>
+      <text x="${W-padR-48}" y="${H-10}" fill="#d4f66b" font-family="monospace" font-size="11">NOW · ${fmt(base,2)}</text>
+    `;
+    return;
+  }
+
+  // Interactive Constant Product Curve x * y = k
+  const r1 = Number(p.rSpace), r2 = Number(p.rToken);
+  const k = r1 * r2;
+  const xMin = r1 * 0.45, xMax = r1 * 1.95;
+  const yMax = k / xMin, yMin = k / xMax;
+
+  const mapX = x => padL + ((x - xMin) / (xMax - xMin)) * pw;
+  const mapY = y => padT + (1 - (y - yMin) / (yMax - yMin)) * ph;
+
+  let path = "";
+  for (let i = 0; i <= 80; i++) {
+    const x = xMin + (i/80)*(xMax - xMin);
+    const y = k / x;
+    const sx = mapX(x), sy = mapY(y);
+    path += (i === 0 ? `M${sx.toFixed(1)},${sy.toFixed(1)}` : ` L${sx.toFixed(1)},${sy.toFixed(1)}`);
+  }
+
+  const x0 = r1, y0 = r2;
+  const x1Raw = st.spaceToToken ? r1 + Number(q.inRaw) : Math.max(xMin * 1.02, r1 - Number(q.outRaw));
+  const x1 = Math.min(xMax * 0.98, Math.max(xMin * 1.02, x1Raw));
+  const y1 = k / x1;
+
+  const cx0 = mapX(x0), cy0 = mapY(y0);
+  const cx1 = mapX(x1), cy1 = mapY(y1);
+
+  document.getElementById("hudK").textContent = k.toExponential(2);
+  document.getElementById("hudBefore").textContent = `${fmt(r1/1e8, 6)} SPACE`;
+  document.getElementById("hudAfter").textContent = `${fmt(x1Raw/1e8, 6)} SPACE`;
+
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="curveGlow" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.7"/>
+        <stop offset="100%" stop-color="#d4f66b" stop-opacity="0.95"/>
+      </linearGradient>
+    </defs>
+    ${[0,0.25,0.5,0.75,1].map(t => `<line x1="${padL}" y1="${padT+t*ph}" x2="${W-padR}" y2="${padT+t*ph}" stroke="rgba(255,255,255,0.06)"/>`).join("")}
+    ${[0,0.25,0.5,0.75,1].map(t => `<line x1="${padL+t*pw}" y1="${padT}" x2="${padL+t*pw}" y2="${H-padB}" stroke="rgba(255,255,255,0.04)"/>`).join("")}
+    <path d="${path}" fill="none" stroke="url(#curveGlow)" stroke-width="2.4"/>
+    <line x1="${cx0}" y1="${cy0}" x2="${cx0}" y2="${H-padB}" stroke="rgba(56,189,248,0.45)" stroke-dasharray="4 4"/>
+    <line x1="${cx1}" y1="${cy1}" x2="${cx1}" y2="${H-padB}" stroke="rgba(212,246,107,0.65)" stroke-dasharray="4 4"/>
+    <line x1="${cx0}" y1="${cy0}" x2="${cx1}" y2="${cy1}" stroke="#d4f66b" stroke-width="2" opacity="0.8"/>
+    <circle cx="${cx0}" cy="${cy0}" r="5.5" fill="#38bdf8" stroke="#000" stroke-width="2"/>
+    <circle cx="${cx1}" cy="${cy1}" r="6.5" fill="#d4f66b" stroke="#000" stroke-width="2"/>
+    <text x="${padL}" y="${H-10}" fill="rgba(255,255,255,0.42)" font-family="monospace" font-size="11">SPACE Reserve (X)</text>
+    <text x="${W-padR-155}" y="${H-10}" fill="rgba(255,255,255,0.42)" font-family="monospace" font-size="11">ΔX: ${st.spaceToToken ? "+" : "-"}${fmt(Math.abs(x1Raw-x0)/1e8, 6)} SPACE</text>
+    <text x="10" y="${padT+12}" fill="rgba(255,255,255,0.42)" font-family="monospace" font-size="11">${p.symbol} (Y)</text>
+  `;
+}
+
+function render() {
+  const p = POOLS[st.poolIdx];
+  document.getElementById("hdrBal").textContent = `${st.userSpaceBal.toFixed(4)} SPACE`;
+
+  // Ticker Ribbon
+  document.getElementById("tickerBar").innerHTML = POOLS.map((pl, i) => `
+    <button class="ticker-pill ${i===st.poolIdx ? "active" : ""}" data-pi="${i}">
+      <strong>SPACE/${pl.symbol}</strong>
+      <span>${fmt(Number(pl.rToken)/Number(pl.rSpace), 2)}</span>
+      <span class="chg">${pl.chg}</span>
+    </button>
+  `).join("");
+  document.querySelectorAll(".ticker-pill").forEach(b => b.addEventListener("click", () => {
+    st.poolIdx = Number(b.dataset.pi);
+    document.getElementById("dSwapIn").value = st.poolIdx === 0 ? "0.0002" : "10";
+    document.getElementById("dAddSpIn").value = st.poolIdx === 0 ? "0.0001" : "5";
+    render();
+  }));
+
+  // Pair Header
+  document.getElementById("pairIcons").innerHTML = `<img class="tk-ico" src="${MVC_ICON}"/><span class="tk-ico" style="background:${p.color}">${p.symbol.slice(0,2)}</span>`;
+  document.getElementById("pairTitle").textContent = `SPACE / ${p.symbol}`;
+  document.getElementById("pairSubtitle").textContent = `${p.name} · Head ${p.headTx.slice(0,8)}…${p.headTx.slice(-4)}`;
+  document.getElementById("kpiSpot").textContent = `${fmt(Number(p.rToken)/Number(p.rSpace), 2)} ${p.symbol}`;
+  document.getElementById("kpiR1").textContent = `${fmt(Number(p.rSpace)/1e8, 8)} SPACE`;
+  document.getElementById("kpiR2").textContent = `${fmt(Number(p.rToken)/1e8, 4)} ${p.symbol}`;
+  document.getElementById("kpiVol").textContent = p.vol24h;
+  document.getElementById("kpiApr").textContent = p.apr;
+
+  // Swap Dock
+  const amt = parseFloat(document.getElementById("dSwapIn").value) || 0;
+  const q = quote(p, amt, st.spaceToToken);
+  const paySym = st.spaceToToken ? "SPACE" : p.symbol;
+  const recvSym = st.spaceToToken ? p.symbol : "SPACE";
+  document.getElementById("dPayBal").textContent = fmt(st.spaceToToken ? st.userSpaceBal : p.userTokenBal, 6);
+  document.getElementById("dRecvBal").textContent = fmt(st.spaceToToken ? p.userTokenBal : st.userSpaceBal, 6);
+  document.getElementById("dPayToken").innerHTML = tokHtml(paySym, st.spaceToToken, p.color);
+  document.getElementById("dRecvToken").innerHTML = tokHtml(recvSym, !st.spaceToToken, p.color);
+  document.getElementById("dSwapOut").textContent = q.out > 0 ? fmt(q.out, 8) : "0.0000";
+  document.getElementById("dRate").textContent = `1 SPACE = ${fmt(q.spot, 2)} ${p.symbol}`;
+  const impEl = document.getElementById("dImpact");
+  impEl.textContent = `${q.impact.toFixed(2)}%`;
+  impEl.className = q.impact > 5 ? "danger" : q.impact > 2 ? "warn" : "lime";
+  document.getElementById("curveImpactBadge").textContent = `Impact ${q.impact.toFixed(2)}%`;
+  document.getElementById("dMinRecv").textContent = `${fmt(q.out*(1-st.slippage/100), 8)} ${recvSym}`;
+  document.getElementById("dFee").textContent = `0.25% · ${q.projFee} raw proto`;
+  document.getElementById("dSwapExec").textContent = `Swap ${fmt(amt,6)} ${paySym} → ${recvSym}`;
+  document.getElementById("dSwapExec").disabled = amt <= 0;
+
+  // Add LP Dock
+  document.getElementById("dAddSpBal").textContent = fmt(st.userSpaceBal, 6);
+  document.getElementById("dAddTkBal").textContent = fmt(p.userTokenBal, 6);
+  document.getElementById("dAddSpTok").innerHTML = tokHtml("SPACE", true, "");
+  document.getElementById("dAddTkTok").innerHTML = tokHtml(p.symbol, false, p.color);
+  const addSp = parseFloat(document.getElementById("dAddSpIn").value) || 0;
+  const addSpRaw = BigInt(Math.floor(addSp * 1e8));
+  const addTkRaw = (addSpRaw * p.rToken) / p.rSpace;
+  const mintLp = (addSpRaw * p.lpTotal) / p.rSpace;
+  document.getElementById("dAddTkOut").textContent = fmt(Number(addTkRaw)/1e8, 6);
+  document.getElementById("dMintLp").textContent = `${mintLp.toLocaleString()} LP`;
+  document.getElementById("dNewShare").textContent = `${((Number(p.userLp+mintLp)/Number(p.lpTotal+mintLp))*100).toFixed(2)}%`;
+
+  // Remove LP Dock
+  const burnLp = (p.userLp * BigInt(st.remPct)) / 100n;
+  const retSp = (burnLp * p.rSpace) / p.lpTotal;
+  const retTk = (burnLp * p.rToken) / p.lpTotal;
+  document.getElementById("dRemLpBal").textContent = p.userLp.toLocaleString();
+  document.getElementById("dRemPctText").textContent = `${st.remPct}%`;
+  document.getElementById("dBurnLp").textContent = `${burnLp.toLocaleString()} LP`;
+  document.getElementById("dRetSp").textContent = `${fmt(Number(retSp)/1e8, 8)} SPACE`;
+  document.getElementById("dRetTkLbl").textContent = `Claim ${p.symbol}`;
+  document.getElementById("dRetTk").textContent = `${fmt(Number(retTk)/1e8, 6)} ${p.symbol}`;
+  document.getElementById("dRemExec").disabled = burnLp <= 0n;
+
+  // Tables
+  document.getElementById("txTableBody").innerHTML = TXS.slice(0, 6).map(t => `
+    <tr>
+      <td><span class="${t.cls}">${t.type}</span></td>
+      <td>${t.pair}</td>
+      <td>${t.input}</td>
+      <td style="color:var(--lime)">${t.output}</td>
+      <td style="color:var(--text-2)">${t.txid.slice(0,10)}…${t.txid.slice(-6)}</td>
+      <td style="color:var(--lime)">● ${t.status}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("poolTableBody").innerHTML = POOLS.map((pl, i) => `
+    <tr class="${i===st.poolIdx ? "active-row" : ""}">
+      <td><strong>SPACE / ${pl.symbol}</strong></td>
+      <td>${fmt(Number(pl.rSpace)/1e8, 8)} SPACE</td>
+      <td>${fmt(Number(pl.rToken)/1e8, 4)} ${pl.symbol}</td>
+      <td>${fmt((Number(pl.rSpace)/1e8)*2, 5)} SPACE</td>
+      <td style="color:var(--lime)">${pl.apr}</td>
+      <td><button class="row-act" onclick="selectPool(${i})">Trade</button></td>
+    </tr>
+  `).join("");
+
+  document.getElementById("posTableBody").innerHTML = POOLS.filter(x => x.userLp > 0n).map(pl => {
+    const sh = (Number(pl.userLp)/Number(pl.lpTotal))*100;
+    const rsp = Number((pl.userLp*pl.rSpace)/pl.lpTotal)/1e8;
+    const rtk = Number((pl.userLp*pl.rToken)/pl.lpTotal)/1e8;
+    const idx = POOLS.indexOf(pl);
+    return `
+      <tr>
+        <td><strong>SPACE / ${pl.symbol}</strong></td>
+        <td style="color:var(--lime)">${pl.userLp.toLocaleString()} LP</td>
+        <td>${sh.toFixed(2)}%</td>
+        <td>${fmt(rsp, 8)} SPACE</td>
+        <td>${fmt(rtk, 4)} ${pl.symbol}</td>
+        <td><button class="row-act" onclick="jumpRemove(${idx})">Remove</button></td>
+      </tr>
+    `;
+  }).join("");
+
+  renderCurve(p, q);
+}
+
+window.selectPool = (i) => { st.poolIdx = i; document.getElementById("dSwapIn").value = i===0 ? "0.0002" : "10"; render(); };
+window.jumpRemove = (i) => { st.poolIdx = i; switchDock("remove"); render(); };
+
+function switchDock(m) {
+  st.dock = m;
+  document.querySelectorAll(".dock-tab").forEach(b => b.classList.toggle("active", b.dataset.dock === m));
+  document.getElementById("dockSwap").classList.toggle("hidden", m !== "swap");
+  document.getElementById("dockAdd").classList.toggle("hidden", m !== "add");
+  document.getElementById("dockRemove").classList.toggle("hidden", m !== "remove");
+}
+
+function openModal(html, fn) {
+  st.pendingFn = fn;
+  document.getElementById("mSummary").innerHTML = html;
+  document.getElementById("mTx").style.display = "none";
+  ["ms1","ms2","ms3"].forEach(id => document.getElementById(id).className = "step-item");
+  document.getElementById("ms1").classList.add("active");
+  const b = document.getElementById("mRunBtn");
+  b.disabled = false; b.dataset.done = "0"; b.textContent = "Confirm & Sign in Metalet";
+  document.getElementById("signModal").classList.add("open");
+}
+
+document.getElementById("mRunBtn").addEventListener("click", () => {
+  const b = document.getElementById("mRunBtn");
+  if (b.dataset.done === "1") { document.getElementById("signModal").classList.remove("open"); return; }
+  b.disabled = true; b.textContent = "Signing in Metalet…";
+  document.getElementById("ms1").className = "step-item done";
+  document.getElementById("ms2").className = "step-item active";
+  setTimeout(() => {
+    document.getElementById("ms2").className = "step-item done";
+    document.getElementById("ms3").className = "step-item active";
+    setTimeout(() => {
+      document.getElementById("ms3").className = "step-item done";
+      const txid = Array.from({length:64}, () => "0123456789abcdef"[Math.floor(Math.random()*16)]).join("");
+      if (st.pendingFn) st.pendingFn(txid);
+      const txEl = document.getElementById("mTx");
+      txEl.textContent = `Broadcasted to MVC Mainnet · ${txid}`;
+      txEl.style.display = "block";
+      b.disabled = false; b.dataset.done = "1"; b.textContent = "Close";
+      render();
+    }, 500);
+  }, 550);
+});
+
+document.querySelectorAll(".dock-tab").forEach(b => b.addEventListener("click", () => switchDock(b.dataset.dock)));
+document.querySelectorAll(".chart-tab").forEach(b => b.addEventListener("click", () => {
+  st.chartMode = b.dataset.chart;
+  document.querySelectorAll(".chart-tab").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+document.querySelectorAll(".t-tab").forEach(b => b.addEventListener("click", () => {
+  st.tableTab = b.dataset.ttab;
+  document.querySelectorAll(".t-tab").forEach(x => x.classList.toggle("active", x === b));
+  document.getElementById("tabTxs").classList.toggle("hidden", st.tableTab !== "txs");
+  document.getElementById("tabPools").classList.toggle("hidden", st.tableTab !== "pools");
+  document.getElementById("tabPositions").classList.toggle("hidden", st.tableTab !== "positions");
+}));
+document.getElementById("dSwapIn").addEventListener("input", render);
+document.getElementById("dAddSpIn").addEventListener("input", render);
+document.getElementById("dFlipBtn").addEventListener("click", () => {
+  st.spaceToToken = !st.spaceToToken;
+  document.getElementById("dSwapIn").value = st.spaceToToken ? (st.poolIdx===0 ? "0.0002" : "10") : (st.poolIdx===0 ? "1.0" : "500");
+  render();
+});
+document.querySelectorAll(".slip-mini").forEach(b => b.addEventListener("click", () => {
+  st.slippage = parseFloat(b.dataset.s);
+  document.querySelectorAll(".slip-mini").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+document.querySelectorAll("[data-fill]").forEach(b => b.addEventListener("click", () => {
+  const f = parseFloat(b.dataset.fill);
+  const p = POOLS[st.poolIdx];
+  const base = st.spaceToToken ? Math.min(st.userSpaceBal, Number(p.rSpace)/1e8 * 0.3) : p.userTokenBal;
+  document.getElementById("dSwapIn").value = (base * f).toFixed(6);
+  render();
+}));
+document.getElementById("dRemRange").addEventListener("input", e => { st.remPct = Number(e.target.value); render(); });
+document.querySelectorAll(".rem-p").forEach(b => b.addEventListener("click", () => {
+  st.remPct = Number(b.dataset.rp); document.getElementById("dRemRange").value = st.remPct;
+  document.querySelectorAll(".rem-p").forEach(x => x.classList.toggle("active", x === b));
+  render();
+}));
+document.getElementById("closeSign").addEventListener("click", () => document.getElementById("signModal").classList.remove("open"));
+
+document.getElementById("dSwapExec").addEventListener("click", () => {
+  const p = POOLS[st.poolIdx];
+  const amt = parseFloat(document.getElementById("dSwapIn").value) || 0;
+  const q = quote(p, amt, st.spaceToToken);
+  const ps = st.spaceToToken ? "SPACE" : p.symbol, rs = st.spaceToToken ? p.symbol : "SPACE";
+  openModal(`Swap <strong style="color:#fff">${fmt(amt,6)} ${ps}</strong> → <strong style="color:var(--lime)">${fmt(q.out,6)} ${rs}</strong>`, txid => {
+    if (st.spaceToToken) { st.userSpaceBal -= amt; p.userTokenBal += q.out; p.rSpace += q.inRaw; p.rToken -= q.outRaw; }
+    else { p.userTokenBal -= amt; st.userSpaceBal += q.out; p.rToken += q.inRaw; p.rSpace -= q.outRaw; }
+    p.headTx = txid;
+    TXS.unshift({ type: st.spaceToToken ? `BUY ${p.symbol}` : `SELL ${p.symbol}`, cls: st.spaceToToken ? "tag-buy" : "tag-sell", pair:`SPACE/${p.symbol}`, input:`${fmt(amt,6)} ${ps}`, output:`${fmt(q.out,6)} ${rs}`, txid, status:"0-conf Live" });
+  });
+});
+
+document.getElementById("dAddExec").addEventListener("click", () => {
+  const p = POOLS[st.poolIdx];
+  const sp = parseFloat(document.getElementById("dAddSpIn").value) || 0;
+  const spR = BigInt(Math.floor(sp*1e8)), tkR = (spR*p.rToken)/p.rSpace, lpM = (spR*p.lpTotal)/p.rSpace;
+  openModal(`Add <strong style="color:#fff">${fmt(sp,6)} SPACE</strong> + <strong style="color:#fff">${fmt(Number(tkR)/1e8,6)} ${p.symbol}</strong> → <strong style="color:var(--lime)">+${lpM.toLocaleString()} LP</strong>`, txid => {
+    st.userSpaceBal -= sp; p.rSpace += spR; p.rToken += tkR; p.lpTotal += lpM; p.userLp += lpM; p.headTx = txid;
+    TXS.unshift({ type:"ADD LP", cls:"tag-lp", pair:`SPACE/${p.symbol}`, input:`${fmt(sp,6)} SPACE`, output:`+${lpM.toLocaleString()} LP`, txid, status:"0-conf Live" });
+  });
+});
+
+document.getElementById("dRemExec").addEventListener("click", () => {
+  const p = POOLS[st.poolIdx];
+  const burn = (p.userLp * BigInt(st.remPct)) / 100n;
+  const rsp = (burn*p.rSpace)/p.lpTotal, rtk = (burn*p.rToken)/p.lpTotal;
+  openModal(`Burn <strong style="color:#fff">${burn.toLocaleString()} LP</strong> → <strong style="color:var(--lime)">${fmt(Number(rsp)/1e8,6)} SPACE + ${fmt(Number(rtk)/1e8,4)} ${p.symbol}</strong>`, txid => {
+    p.userLp -= burn; p.lpTotal -= burn; p.rSpace -= rsp; p.rToken -= rtk;
+    st.userSpaceBal += Number(rsp)/1e8; p.userTokenBal += Number(rtk)/1e8; p.headTx = txid;
+    TXS.unshift({ type:"REMOVE LP", cls:"tag-lp", pair:`SPACE/${p.symbol}`, input:`${burn.toLocaleString()} LP`, output:`${fmt(Number(rsp)/1e8,6)} SPACE`, txid, status:"0-conf Live" });
+  });
+});
+
+render();
+</script>
+</body>
+</html>
