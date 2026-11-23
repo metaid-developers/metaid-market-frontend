@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Spin, message } from "antd";
-import { ReloadOutlined, SafetyCertificateOutlined, SwapOutlined } from "@ant-design/icons";
+import {
+  CheckOutlined,
+  LoadingOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+  SwapOutlined,
+} from "@ant-design/icons";
 import { useModel, useParams } from "umi";
 import mvcIcon from "@/assets/mvc.png";
 import Trans from "@/components/Trans";
@@ -515,26 +521,16 @@ export default function SwapPage() {
   return (
     <div className="swapPage">
       <div className="container">
-        {/* Editorial Masthead */}
+        {/* Compact Top Utility Bar */}
         <div className="masthead">
-          <div>
-            <h1 className="mastTitle">
-              <Trans>MVC Swap &amp; Liquidity Studio</Trans>
-            </h1>
-            <p className="mastSub">
-              <Trans>
-                Instant SPACE ⇄ MetaContract FT exchange powered by MVCSwap Core and local Metalet signing.
-              </Trans>
-            </p>
+          <div className="mastBadge">
+            <span className="liveDot" />
+            <span>
+              MVC {network === "testnet" ? "Testnet" : "Mainnet"} · 0.25% AMM ·{" "}
+              <Trans>Zero Key Custody</Trans>
+            </span>
           </div>
           <div className="mastRight">
-            <div className="mastBadge">
-              <span className="liveDot" />
-              <span>
-                MVC {network === "testnet" ? "Testnet" : "Mainnet"} · 0.25% AMM ·{" "}
-                <Trans>Zero Key Custody</Trans>
-              </span>
-            </div>
             <button
               type="button"
               className="mvcWalletBtn"
@@ -1314,119 +1310,147 @@ export default function SwapPage() {
         onCancel={handleCancelSignModal}
         footer={null}
         centered
-        width={440}
+        width={460}
+        wrapClassName="swapSignModal"
         title={
-          <span style={{ fontWeight: 800 }}>
-            <Trans>Confirm in Metalet Wallet</Trans>
+          <span className="signModalTitleWrap">
+            <span className="signTitleBadge">
+              <SafetyCertificateOutlined />
+            </span>
+            <span>
+              <Trans>Confirm in Metalet Wallet</Trans>
+            </span>
           </span>
         }
       >
         <div className="signModalBody">
-          <div className="signSummary">{signModal.summary}</div>
-
-          <div
-            className={`stepRow ${
-              signModal.stage === "locking"
-                ? "active"
-                : signModal.stage !== "idle"
-                ? "done"
-                : ""
-            }`}
-          >
-            <div
-              className={`stepNum ${signModal.stage !== "idle" ? "lit" : ""}`}
-            >
-              1
+          <div className="signSummaryCard">
+            <div className="signSummaryLabel">
+              <Trans>Order Summary</Trans>
             </div>
-            <div>
-              <strong>Lock Pool Head (FIFO Queue)</strong>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: "rgba(255,255,255,0.45)",
-                  fontFamily: "var(--mono)",
-                }}
-              >
-                POST /api/v1/swap/session/start
-              </div>
-            </div>
+            <div className="signSummaryText">{signModal.summary}</div>
           </div>
 
-          <div
-            className={`stepRow ${
-              signModal.stage === "signing"
-                ? "active"
-                : signModal.stage === "broadcasting" ||
-                  signModal.stage === "done"
-                ? "done"
-                : ""
-            }`}
-          >
-            <div
-              className={`stepNum ${
+          <div className="signStepsWrap">
+            {(() => {
+              const s1Active = signModal.stage === "locking";
+              const s1Done =
                 signModal.stage === "signing" ||
                 signModal.stage === "broadcasting" ||
-                signModal.stage === "done"
-                  ? "lit"
-                  : ""
-              }`}
-            >
-              2
-            </div>
-            <div>
-              <strong>
-                Local Metalet SignTransaction
-                {signModal.signatureCount > 0
-                  ? ` (#${signModal.signatureCount})`
-                  : ""}
-              </strong>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: "rgba(255,255,255,0.45)",
-                  fontFamily: "var(--mono)",
-                }}
-              >
-                Zero private key exposure · P2PKH + MetaContract FT
-              </div>
-            </div>
-          </div>
+                signModal.stage === "done";
+              const s2Active = signModal.stage === "signing";
+              const s2Done =
+                signModal.stage === "broadcasting" ||
+                signModal.stage === "done";
+              const s3Active = signModal.stage === "broadcasting";
+              const s3Done = signModal.stage === "done";
 
-          <div
-            className={`stepRow ${
-              signModal.stage === "broadcasting"
-                ? "active"
-                : signModal.stage === "done"
-                ? "done"
-                : ""
-            }`}
-          >
-            <div
-              className={`stepNum ${
-                signModal.stage === "broadcasting" || signModal.stage === "done"
-                  ? "lit"
-                  : ""
-              }`}
-            >
-              3
-            </div>
-            <div>
-              <strong>Broadcast to MVC Mainnet</strong>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: "rgba(255,255,255,0.45)",
-                  fontFamily: "var(--mono)",
-                }}
-              >
-                0-conf UTXO pool head update
-              </div>
-            </div>
+              return (
+                <>
+                  <div
+                    className={`stepRow ${
+                      s1Active ? "active" : s1Done ? "done" : ""
+                    }`}
+                  >
+                    <div
+                      className={`stepNum ${
+                        s1Done ? "done" : s1Active ? "active" : ""
+                      }`}
+                    >
+                      {s1Done ? (
+                        <CheckOutlined />
+                      ) : s1Active ? (
+                        <LoadingOutlined spin />
+                      ) : (
+                        "1"
+                      )}
+                    </div>
+                    <div className="stepContent">
+                      <div className="stepTitle">
+                        <Trans>Lock Pool Head &amp; Build Transaction</Trans>
+                      </div>
+                      <div className="stepDesc">
+                        <Trans>
+                          Queued sequentially on pool UTXO to avoid conflicts
+                        </Trans>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`stepRow ${
+                      s2Active ? "active" : s2Done ? "done" : ""
+                    }`}
+                  >
+                    <div
+                      className={`stepNum ${
+                        s2Done ? "done" : s2Active ? "active" : ""
+                      }`}
+                    >
+                      {s2Done ? (
+                        <CheckOutlined />
+                      ) : s2Active ? (
+                        <LoadingOutlined spin />
+                      ) : (
+                        "2"
+                      )}
+                    </div>
+                    <div className="stepContent">
+                      <div className="stepTitle">
+                        <Trans>Sign Locally in Metalet</Trans>
+                        {signModal.signatureCount > 0 && (
+                          <span className="stepSigTag">
+                            #{signModal.signatureCount}
+                          </span>
+                        )}
+                      </div>
+                      <div className="stepDesc">
+                        <Trans>
+                          Non-custodial signing · Zero private key exposure
+                        </Trans>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`stepRow ${
+                      s3Active ? "active" : s3Done ? "done" : ""
+                    }`}
+                  >
+                    <div
+                      className={`stepNum ${
+                        s3Done ? "done" : s3Active ? "active" : ""
+                      }`}
+                    >
+                      {s3Done ? (
+                        <CheckOutlined />
+                      ) : s3Active ? (
+                        <LoadingOutlined spin />
+                      ) : (
+                        "3"
+                      )}
+                    </div>
+                    <div className="stepContent">
+                      <div className="stepTitle">
+                        <Trans>Broadcast to MVC Mainnet</Trans>
+                      </div>
+                      <div className="stepDesc">
+                        <Trans>
+                          Instant 0-conf settlement and balance refresh
+                        </Trans>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           {signModal.stage === "done" && signModal.execTxid && (
             <div className="txConfirmBox">
-              Confirmed on MVC Mainnet:{" "}
+              <div style={{ marginBottom: 4, fontWeight: 700 }}>
+                <Trans>Confirmed on MVC Mainnet</Trans>
+              </div>
               <a
                 href={getMvcExplorerTxUrl(signModal.execTxid, network)}
                 target="_blank"
@@ -1438,18 +1462,19 @@ export default function SwapPage() {
           )}
 
           {signModal.stage === "error" && signModal.error && (
-            <div className="quoteError" style={{ marginTop: 0 }}>
-              {signModal.error}
-            </div>
+            <div className="signErrorBox">{signModal.error}</div>
           )}
 
           <button
             type="button"
-            className="ctaPrimary"
-            style={{ marginTop: 4 }}
+            className={`signFooterBtn ${
+              signModal.stage === "done" ? "primary" : "cancel"
+            }`}
             onClick={handleCancelSignModal}
           >
-            {signModal.stage === "done" || signModal.stage === "error" ? (
+            {signModal.stage === "done" ? (
+              <Trans>Done</Trans>
+            ) : signModal.stage === "error" ? (
               <Trans>Close</Trans>
             ) : (
               <Trans>Cancel Signing</Trans>

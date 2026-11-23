@@ -27,29 +27,14 @@
     margin: 0 auto;
   }
 
-  /* Editorial Masthead */
+  /* Compact Top Utility Bar (Title/Subtitle hidden per user preference) */
   .masthead {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    margin-bottom: 16px;
-    gap: 16px;
+    margin-bottom: 14px;
+    gap: 12px;
     flex-wrap: wrap;
-  }
-
-  .mastTitle {
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.15;
-    margin: 0;
-    color: var(--text-1);
-  }
-
-  .mastSub {
-    margin: 6px 0 0;
-    font-size: 13.5px;
-    color: var(--text-2);
   }
 
   .mastRight {
@@ -796,75 +781,6 @@
     font-size: 12px;
   }
 
-  /* Signing Modal */
-  .signModalBody {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .signSummary {
-    font-size: 13.5px;
-    color: var(--text-2);
-    line-height: 1.5;
-  }
-
-  .stepRow {
-    display: flex;
-    gap: 11px;
-    align-items: center;
-    padding: 11px 12px;
-    border-radius: 12px;
-    background: #161914;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    font-size: 12.5px;
-
-    &.active {
-      border-color: #d4f66b;
-      background: rgba(212, 246, 107, 0.06);
-    }
-
-    &.done {
-      border-color: rgba(212, 246, 107, 0.3);
-    }
-  }
-
-  .stepNum {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #1d211a;
-    color: rgba(255, 255, 255, 0.45);
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-
-    &.lit {
-      background: #d4f66b;
-      color: #000000;
-    }
-  }
-
-  .txConfirmBox {
-    padding: 12px;
-    border-radius: 12px;
-    background: rgba(212, 246, 107, 0.1);
-    border: 1px solid rgba(212, 246, 107, 0.32);
-    font-family: var(--mono);
-    font-size: 12px;
-    color: #d4f66b;
-    word-break: break-all;
-
-    a {
-      color: #d4f66b;
-      text-decoration: underline;
-    }
-  }
-
   @media (max-width: 1024px) {
     padding: 16px 16px 40px;
 
@@ -881,6 +797,254 @@
     .bigInput,
     .bigOut {
       font-size: 26px;
+    }
+  }
+}
+
+/* Global Portal Styles for Metalet Signing Confirmation Modal (Tactile Bento Studio Theme) */
+.swapSignModal {
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+
+  .ant-modal-content {
+    background: #10120f !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    border-radius: 22px !important;
+    padding: 22px 24px 24px !important;
+    color: #f5f6f1;
+  }
+
+  .ant-modal-header {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    padding: 0 0 14px 0 !important;
+    margin-bottom: 16px !important;
+  }
+
+  .ant-modal-title {
+    color: #f5f6f1 !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+  }
+
+  .ant-modal-close {
+    top: 18px !important;
+    inset-inline-end: 18px !important;
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 10px !important;
+    background: #161914 !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    color: rgba(245, 246, 241, 0.64) !important;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: #1d211a !important;
+      border-color: rgba(212, 246, 107, 0.35) !important;
+      color: #d4f66b !important;
+    }
+  }
+
+  .ant-modal-body {
+    padding: 0 !important;
+  }
+
+  .signModalTitleWrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .signTitleBadge {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: rgba(212, 246, 107, 0.12);
+    border: 1px solid rgba(212, 246, 107, 0.3);
+    color: #d4f66b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .signModalBody {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .signSummaryCard {
+    background: #161914;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 14px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .signSummaryLabel {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(245, 246, 241, 0.42);
+    font-weight: 700;
+  }
+
+  .signSummaryText {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #f5f6f1;
+    line-height: 1.5;
+  }
+
+  .signStepsWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .stepRow {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #141712;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    transition: all 0.2s ease;
+
+    &.active {
+      border-color: rgba(212, 246, 107, 0.55);
+      background: linear-gradient(135deg, rgba(212, 246, 107, 0.09) 0%, #141712 85%);
+      box-shadow: 0 0 0 1px rgba(212, 246, 107, 0.12) inset;
+    }
+
+    &.done {
+      border-color: rgba(212, 246, 107, 0.28);
+      background: rgba(212, 246, 107, 0.04);
+    }
+  }
+
+  .stepNum {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #1d211a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: rgba(245, 246, 241, 0.45);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &.active {
+      background: rgba(212, 246, 107, 0.16);
+      border-color: #d4f66b;
+      color: #d4f66b;
+    }
+
+    &.done {
+      background: #d4f66b;
+      border-color: #d4f66b;
+      color: #000000;
+    }
+  }
+
+  .stepContent {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .stepTitle {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #f5f6f1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stepSigTag {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(212, 246, 107, 0.14);
+    color: #d4f66b;
+    font-weight: 700;
+  }
+
+  .stepDesc {
+    font-size: 11.5px;
+    color: rgba(245, 246, 241, 0.5);
+    margin-top: 2px;
+  }
+
+  .txConfirmBox {
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: rgba(212, 246, 107, 0.1);
+    border: 1px solid rgba(212, 246, 107, 0.35);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #d4f66b;
+    word-break: break-all;
+    line-height: 1.5;
+
+    a {
+      color: #d4f66b;
+      text-decoration: underline;
+    }
+  }
+
+  .signErrorBox {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(242, 58, 58, 0.12);
+    border: 1px solid rgba(242, 58, 58, 0.38);
+    color: #ff8c8c;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .signFooterBtn {
+    width: 100%;
+    margin-top: 4px;
+    padding: 13px 18px;
+    border-radius: 14px;
+    font-size: 14.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.16s ease;
+
+    &.primary {
+      border: none;
+      background: #d4f66b;
+      color: #000000;
+
+      &:hover {
+        background: #e2fa95;
+        box-shadow: 0 8px 24px rgba(212, 246, 107, 0.24);
+      }
+    }
+
+    &.cancel {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #161914;
+      color: rgba(245, 246, 241, 0.82);
+
+      &:hover {
+        border-color: rgba(255, 255, 255, 0.28);
+        background: #1d211a;
+        color: #ffffff;
+      }
     }
   }
 }
