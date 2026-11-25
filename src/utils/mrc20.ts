@@ -10,6 +10,7 @@ import {
   buildTx,
   calcFee,
   createPsbtInput,
+  fetchRawTxCached,
   fillInternalKey,
   getNetworks,
   getUtxos,
@@ -24,7 +25,7 @@ import {
   SIGHASH_SINGLE_ANYONECANPAY,
   toXOnly,
 } from "./orders";
-import { getMrc20OrderPsbt, getRawTx } from "@/services/api";
+import { getMrc20OrderPsbt } from "@/services/api";
 const DUST_SIZE = 546;
 type PsbtInput = (typeof Psbt.prototype.data.inputs)[0];
 type PsbtInputExtended = PsbtInput & { hash: string; index: number };
@@ -239,11 +240,11 @@ export const listMrc20Order = async (
   const btcNetwork =
     network === "mainnet" ? networks.bitcoin : networks.testnet;
   const addressType = determineAddressInfo(address).toUpperCase();
-  const publicKey = await window.metaidwallet.btc.getPublicKey();
   const script = addressLib.toOutputScript(address, btcNetwork);
-  const {
-    data: { rawTx },
-  } = await getRawTx(network, { txid: utxo.txId });
+  const [publicKey, rawTx] = await Promise.all([
+    window.metaidwallet.btc.getPublicKey(),
+    utxo.rawTx ? Promise.resolve(utxo.rawTx) : fetchRawTxCached(network, utxo.txId),
+  ]);
   const ordinalPreTx = Transaction.fromHex(rawTx);
   const ordinalDetail = ordinalPreTx.outs[utxo.outputIndex];
   const ordinalValue = ordinalDetail.value;

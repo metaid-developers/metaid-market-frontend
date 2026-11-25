@@ -41,6 +41,7 @@ export default defineConfig({
     useLocalStorage: true,
   },
   esbuildMinifyIIFE: true,
+  hash: true,
   define: {
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
     "process.env.METAID_SWAP_API_BASE": process.env.METAID_SWAP_API_BASE,

@@ -1,7 +1,7 @@
 import { useModel } from "umi"
 import usePageList from "@/hooks/usePageList"
 import { getMrc20AddressUtxo, getMrc20Info, getUserMrc20List, sellMRC20Order, transferMrc20Commit, transfertMrc20Pre } from "@/services/api"
-import { useEffect, memo, useState, useCallback, useMemo } from "react"
+import { useEffect, memo, useState, useCallback, useMemo, useRef } from "react"
 import { Button, Card, ConfigProvider, Descriptions, InputNumber, List, message } from "antd"
 import { CheckOutlined } from "@ant-design/icons"
 import { formatMessage, formatSat } from "@/utils/utlis"
@@ -64,6 +64,26 @@ function chunksCovering(chunks: ListChunk[], amount: number): ListChunk[] | null
     return found;
 }
 
+const LIST_FETCH_CONCURRENCY = 5;
+
+async function runWithConcurrency<T>(
+    items: T[],
+    concurrency: number,
+    worker: (item: T) => Promise<void>
+) {
+    let cursor = 0;
+    const workerCount = Math.min(concurrency, items.length);
+    await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+            while (cursor < items.length) {
+                const index = cursor;
+                cursor += 1;
+                await worker(items[index]);
+            }
+        })
+    );
+}
+
 const ListForMRC20 = ({ tag = 'MRC-20', tick = '' }: { tag?: string, tick?: string }) => {
     const { btcAddress, connect, connected, network, authParams, feeRate } =
         useModel("wallet");
@@ -75,73 +95,88 @@ const ListForMRC20 = ({ tag = 'MRC-20', tick = '' }: { tag?: string, tick?: stri
     const [sellPrices, setSellPrices] = useState<Record<string, number>>({});
     const [sellAmounts, setSellAmounts] = useState<Record<string, number>>({});
     const [submiting, setSubmiting] = useState<boolean>(false);
+    const fetchSeqRef = useRef<number>(0);
     const fetchList = useCallback(async () => {
         if (!btcAddress) return;
+        const seq = ++fetchSeqRef.current;
         setLoading(true);
-        const { code, data } = await getUserMrc20List(network, { address: btcAddress, cursor: 0, size: 50 });
-        let _list: API.UserMrc20Asset[] = data && data.list || []
-        if (tick) {
-            _list = _list.filter((item) => item.tick.toUpperCase() === tick.toUpperCase())
-        }
-        if (_list.length > 0) {
-            for (let i = 0; i < _list.length; i++) {
-                const _tickInfo = await getMrc20Info(network, { tickId: _list[i].mrc20Id });
-                const { data: utxoList, code } = await getMrc20AddressUtxo(network, { address: btcAddress, tickId: _list[i].mrc20Id, cursor: 0, size: 100 }, {
-                    headers: {
-                        ...authParams,
-                    },
-                });
-                if (code !== 0) { continue }
-                const mrc20s: {
-                    amount: string;
-                    decimals: string;
-                    mrc20Id: string;
-                    tick: string;
-                    txPoint: string;
-                }[] = []
-                if (utxoList.list.length === 0) continue
-                _list[i].tag = utxoList.list[0].tag
-                const avlBal = utxoList.list.reduce((a, item) => {
-                    if (item.orderId === '' && tags[tag] === item.tag && item.blockHeight !== -1) {
-                        const utxoAmount = item.mrc20s.reduce((a, b) => {
-                            mrc20s.push(b)
-                            return a + Number(b.amount)
+        try {
+            const { data } = await getUserMrc20List(network, { address: btcAddress, cursor: 0, size: 50 });
+            if (fetchSeqRef.current !== seq) return;
+            let _list: API.UserMrc20Asset[] = (data && data.list ? data.list : []).map((item) => ({ ...item }));
+            if (tick) {
+                _list = _list.filter((item) => item.tick.toUpperCase() === tick.toUpperCase());
+            }
+            if (_list.length > 0) {
+                await runWithConcurrency(_list, LIST_FETCH_CONCURRENCY, async (asset) => {
+                    try {
+                        const [_tickInfo, utxoResp] = await Promise.all([
+                            getMrc20Info(network, { tickId: asset.mrc20Id }),
+                            getMrc20AddressUtxo(
+                                network,
+                                { address: btcAddress, tickId: asset.mrc20Id, cursor: 0, size: 100 },
+                                {
+                                    headers: {
+                                        ...authParams,
+                                    },
+                                }
+                            ),
+                        ]);
+                        const { data: utxoList, code } = utxoResp;
+                        if (code !== 0 || !utxoList || !utxoList.list || utxoList.list.length === 0) {
+                            return;
+                        }
+                        const mrc20s: {
+                            amount: string;
+                            decimals: string;
+                            mrc20Id: string;
+                            tick: string;
+                            txPoint: string;
+                        }[] = [];
+                        asset.tag = utxoList.list[0].tag;
+                        const avlBal = utxoList.list.reduce((a, item) => {
+                            if (item.orderId === '' && tags[tag] === item.tag && item.blockHeight !== -1) {
+                                const utxoAmount = item.mrc20s.reduce((sum, b) => {
+                                    mrc20s.push(b);
+                                    return sum + Number(b.amount);
+                                }, 0);
+                                return a + utxoAmount;
+                            }
+                            return a;
                         }, 0);
-                        return a + utxoAmount
-                    }
-                    return a
-                }, 0)
-                const unconfirmedBal = utxoList.list.reduce((a, item) => {
-                    if (item.orderId === '' && tags[tag] === item.tag && item.blockHeight === -1) {
-                        const utxoAmount = item.mrc20s.reduce((a, b) => {
-                            return a + Number(b.amount)
+                        const unconfirmedBal = utxoList.list.reduce((a, item) => {
+                            if (item.orderId === '' && tags[tag] === item.tag && item.blockHeight === -1) {
+                                const utxoAmount = item.mrc20s.reduce((sum, b) => sum + Number(b.amount), 0);
+                                return a + utxoAmount;
+                            }
+                            return a;
                         }, 0);
-                        return a + utxoAmount
-                    }
-                    return a
-                }, 0)
-                const listedBal = utxoList.list.reduce((a, item) => {
-                    if (item.orderId !== '' && tags[tag] === item.tag) {
-                        const utxoAmount = item.mrc20s.reduce((a, b) => {
-                            return a + Number(b.amount)
+                        const listedBal = utxoList.list.reduce((a, item) => {
+                            if (item.orderId !== '' && tags[tag] === item.tag) {
+                                const utxoAmount = item.mrc20s.reduce((sum, b) => sum + Number(b.amount), 0);
+                                return a + utxoAmount;
+                            }
+                            return a;
                         }, 0);
-                        return a + utxoAmount
-                    }
-                    return a
-                }, 0)
 
-                _list[i].avlBalance = avlBal.toFixed(Number(_list[i].decimals))
-                _list[i].unconfirmedBalance = unconfirmedBal.toFixed(Number(_list[i].decimals))
-                _list[i].listedBalance = listedBal.toFixed(Number(_list[i].decimals))
-                _list[i].mrc20s = mrc20s
-                _list[i].tickInfo = _tickInfo && _tickInfo.data
+                        asset.avlBalance = avlBal.toFixed(Number(asset.decimals));
+                        asset.unconfirmedBalance = unconfirmedBal.toFixed(Number(asset.decimals));
+                        asset.listedBalance = listedBal.toFixed(Number(asset.decimals));
+                        asset.mrc20s = mrc20s;
+                        asset.tickInfo = _tickInfo && _tickInfo.data;
+                    } catch (err) {
+                        console.log(err, asset.mrc20Id);
+                    }
+                });
+            }
+            if (fetchSeqRef.current !== seq) return;
+            setList(_list.filter((item) => item.tag === tags[tag]));
+        } finally {
+            if (fetchSeqRef.current === seq) {
+                setLoading(false);
             }
         }
-        setList(_list.filter((item) => item.tag === tags[tag]));
-        setLoading(false)
-
-
-    }, [btcAddress, network, tag, tick])
+    }, [btcAddress, network, tag, tick, authParams])
     useEffect(() => {
         fetchList()
     }, [fetchList])

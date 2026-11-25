@@ -10,6 +10,63 @@ import mempoolJS from "@mempool/mempool.js";
 import { isTaprootInput } from "bitcoinjs-lib/src/psbt/bip371";
 import { toXOnly } from "./orders";
 import { determineAddressInfo } from "./utlis";
+import { getRawTx } from "@/services/api";
+
+const RAW_TX_CACHE_LIMIT = 200;
+const rawTxCache = new Map<string, string>();
+const rawTxInFlight = new Map<string, Promise<string>>();
+
+export async function fetchRawTxCached(
+  network: API.Network,
+  txid: string
+): Promise<string> {
+  const key = `${network}:${txid}`;
+  const cached = rawTxCache.get(key);
+  if (cached) {
+    return cached;
+  }
+  const existing = rawTxInFlight.get(key);
+  if (existing) {
+    return existing;
+  }
+  const task = (async () => {
+    let rawTx = "";
+    try {
+      const resp = await getRawTx(network, { txid });
+      if (resp?.code === 0 && resp.data?.rawTx) {
+        rawTx = resp.data.rawTx.trim();
+      }
+    } catch {
+      // Fall back to mempool.space only if our backend endpoint fails
+    }
+    if (!rawTx) {
+      const mempoolReturn = mempoolJS({
+        hostname: "mempool.space",
+        network: network === "testnet" ? "testnet" : "main",
+      });
+      rawTx = (
+        await mempoolReturn.bitcoin.transactions.getTxHex({
+          txid,
+        })
+      ).trim();
+    }
+    if (!rawTx) {
+      throw new Error("raw tx not found");
+    }
+    if (rawTxCache.size >= RAW_TX_CACHE_LIMIT) {
+      const oldestKey = rawTxCache.keys().next().value;
+      if (oldestKey) rawTxCache.delete(oldestKey);
+    }
+    rawTxCache.set(key, rawTx);
+    return rawTx;
+  })();
+  rawTxInFlight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    rawTxInFlight.delete(key);
+  }
+}
 
 const TX_EMPTY_SIZE = 4 + 1 + 1 + 4;
 const TX_INPUT_BASE = 32 + 4 + 1 + 4; // 41
@@ -256,13 +313,7 @@ export async function createPsbtInput({
       const tx = Transaction.fromHex(utxo.rawTx);
       payInput["nonWitnessUtxo"] = tx.toBuffer();
     } else {
-      const mempoolReturn = mempoolJS({
-        hostname: "mempool.space",
-        network: network === "testnet" ? "testnet" : "main",
-      });
-      const rawTx = await mempoolReturn.bitcoin.transactions.getTxHex({
-        txid: utxo.txId,
-      });
+      const rawTx = await fetchRawTxCached(network, utxo.txId);
       const tx = Transaction.fromHex(rawTx);
       payInput["nonWitnessUtxo"] = tx.toBuffer();
     }

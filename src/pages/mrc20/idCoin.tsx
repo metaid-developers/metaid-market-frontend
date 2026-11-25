@@ -97,8 +97,16 @@ export default () => {
     }
 
     const fetchUserUtxo = useCallback(async () => {
+        if (!idCoin || !btcAddress) {
+            setShowListBtn(false)
+            setBal(0)
+            setRedeemAmount(0)
+            setAssetUtxoIds([])
+            setLoading(false)
+            return
+        }
+        setLoading(true)
         try {
-            if (!idCoin || !btcAddress) throw new Error('no idCoin or btcAddress')
             const { data: utxoList, code } = await getMrc20AddressUtxo(network, { address: btcAddress, tickId: idCoin.mrc20Id, cursor: 0, size: 100 }, {
                 headers: {
                     ...authParams,
@@ -106,15 +114,13 @@ export default () => {
             });
             let _showListBtn = false;
             let _bal = 0
-            let maxAmount = 0
             const UTXOs: string[] = []
-            if (code === 0) {
-
+            if (code === 0 && utxoList?.list) {
                 _bal = utxoList.list.reduce((a, item) => {
                     if (item.orderId === '') {
-                        const utxoAmount = item.mrc20s.reduce((a, b) => {
+                        const utxoAmount = item.mrc20s.reduce((acc, b) => {
                             UTXOs.push(b.txPoint.replace(':', '_'))
-                            return a + Number(b.amount)
+                            return acc + Number(b.amount)
                         }, 0);
                         return a + utxoAmount
                     }
@@ -126,30 +132,41 @@ export default () => {
                 if (find) {
                     _showListBtn = true
                 }
-                const preview = await redeemPreview(network, { sellerAddress: btcAddress, tickId: idCoin.mrc20Id, networkFeeRate: feeRate, assetUtxoIds: UTXOs }, {
-                    headers: {
-                        ...authParams,
-                    },
-                });
-                if (preview.data.assetCoinList) {
-                    let _values: number[] = []
-                    preview.data.assetCoinList.forEach(item => {
-                        _values = [..._values, ...item.split('-').map(num => Number(num))]
-                    })
-                    maxAmount = Math.max(..._values)
-                }
-
-
-
             }
             setShowListBtn(_showListBtn)
             setBal(_bal)
-            setRedeemAmount(maxAmount)
             setAssetUtxoIds(UTXOs)
-        } catch (err) {
 
+            if (UTXOs.length > 0 && authParams?.['X-Session']) {
+                try {
+                    const preview = await redeemPreview(network, { sellerAddress: btcAddress, tickId: idCoin.mrc20Id, networkFeeRate: feeRate, assetUtxoIds: UTXOs }, {
+                        headers: {
+                            ...authParams,
+                        },
+                    });
+                    if (preview?.data?.assetCoinList?.length) {
+                        let _values: number[] = []
+                        preview.data.assetCoinList.forEach(item => {
+                            _values = [..._values, ...item.split('-').map(num => Number(num))]
+                        })
+                        setRedeemAmount(Math.max(..._values))
+                    } else {
+                        setRedeemAmount(0)
+                    }
+                } catch (_previewErr) {
+                    setRedeemAmount(0)
+                }
+            } else {
+                setRedeemAmount(0)
+            }
+        } catch (_err) {
+            setShowListBtn(false)
+            setBal(0)
+            setRedeemAmount(0)
+            setAssetUtxoIds([])
+        } finally {
+            setLoading(false)
         }
-        setLoading(false)
 
     }, [
         btcAddress,

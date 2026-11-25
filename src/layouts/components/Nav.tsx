@@ -32,12 +32,13 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
-  {
-    label: "Swap",
-    key: "/swap",
-    icon: swap2,
-    activeIvon: swap1,
-  },
+  // Hidden from navigation until Swap is ready for public launch; direct /swap route remains accessible.
+  // {
+  //   label: "Swap",
+  //   key: "/swap",
+  //   icon: swap2,
+  //   activeIvon: swap1,
+  // },
 ];
 export default () => {
   const location = useLocation();
