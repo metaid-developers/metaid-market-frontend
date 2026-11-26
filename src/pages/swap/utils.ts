@@ -91,21 +91,22 @@ export function getMvcExplorerTxUrl(
 }
 
 /**
- * Compute spot rate (token per 1 SPACE) adjusted for token decimals vs SPACE (8 decimals).
+ * Compute spot rate (token2 per 1 token1) adjusted for token1 & token2 decimals.
  */
 export function formatSpotPrice(
   r1Raw: string,
   r2Raw: string,
-  tokenDecimals: number
+  token2Decimals: number,
+  token1Decimals = 8
 ): string {
   try {
     const r1 = BigInt(r1Raw || "0");
     const r2 = BigInt(r2Raw || "0");
     if (r1 <= ZERO || r2 <= ZERO) return "0";
-    // 1 SPACE = 10^8 sats. Token amount in human units = (10^8 * r2 / r1) / 10^tokenDecimals
-    const scale = pow10BigInt(8);
-    const tokenRawPerSpace = (r2 * scale) / r1;
-    return formatRawAmount(tokenRawPerSpace, tokenDecimals, 4);
+    // 1 token1 = 10^token1Decimals raw units. token2 human units = (10^token1Decimals * r2 / r1) / 10^token2Decimals
+    const scale = pow10BigInt(token1Decimals);
+    const token2RawPerToken1 = (r2 * scale) / r1;
+    return formatRawAmount(token2RawPerToken1, token2Decimals, 4);
   } catch {
     return "0";
   }
@@ -117,6 +118,8 @@ export function formatSpotPrice(
 export function getTokenAccentColor(symbol: string): string {
   const map: Record<string, string> = {
     MVST: "#38bdf8",
+    TMVA: "#34d399",
+    TMVB: "#a78bfa",
     MSP: "#a78bfa",
     MC: "#fb923c",
     SHOW: "#f472b6",

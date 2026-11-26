@@ -10,9 +10,12 @@ export interface SwapTokenMeta {
   sensibleID?: string;
 }
 
+export type SwapPoolType = "space-token" | "token-token";
+
 export interface SwapPoolView {
   poolId: string;
   pairName: string;
+  poolType?: SwapPoolType;
   verified: boolean;
   token1: SwapTokenMeta;
   token2: SwapTokenMeta;
@@ -22,6 +25,7 @@ export interface SwapPoolView {
   poolTxid: string;
   poolVout: number;
   poolTokenVout: number;
+  poolToken2Vout?: number;
   lpGenesisTxid: string;
   lpGenesisVout: number;
   r1: string;
@@ -65,6 +69,7 @@ export interface SwapQuoteData {
 export interface SwapPositionItem {
   poolId: string;
   pairName: string;
+  poolType?: SwapPoolType;
   lpTokenID: string;
   lpBalance: string;
   lpUtxoCount: number;
@@ -90,6 +95,7 @@ export interface SwapTxRecord {
   txid: string;
   prepTxid?: string;
   depositTxid?: string;
+  deposit2Txid?: string;
   poolId: string;
   pairName: string;
   operation: SwapOperation;
@@ -103,6 +109,8 @@ export interface SwapTxRecord {
 export type SwapOperation =
   | "swapMvcToToken"
   | "swapTokenToMvc"
+  | "swapToken1ToToken2"
+  | "swapToken2ToToken1"
   | "addLiquidity"
   | "removeLiquidity";
 
@@ -126,6 +134,7 @@ export interface SwapSessionStep {
   result?: {
     prepTxid: string;
     depositTxid?: string;
+    deposit2Txid?: string;
     execTxid: string;
     execSizeBytes: number;
     execFee: number;
@@ -134,6 +143,7 @@ export interface SwapSessionStep {
       poolTxid: string;
       poolVout: number;
       poolTokenVout: number;
+      poolToken2Vout?: number;
       lpGenesisTxid: string;
       lpGenesisVout: number;
       r1: string;
@@ -218,6 +228,8 @@ export async function fetchSwapQuote(
     slippageBps?: number;
     mvcAddAmount?: string;
     tokenAddAmount?: string;
+    token1AddAmount?: string;
+    token2AddAmount?: string;
     lpBurnAmount?: string;
   }
 ): Promise<SwapQuoteData> {
@@ -270,6 +282,8 @@ export async function startSwapSession(
     minAmountOut?: string;
     mvcAddAmount?: string;
     tokenAddAmount?: string;
+    token1AddAmount?: string;
+    token2AddAmount?: string;
     lpBurnAmount?: string;
     broadcast?: boolean;
   }

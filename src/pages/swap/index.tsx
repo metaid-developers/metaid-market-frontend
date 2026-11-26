@@ -98,6 +98,9 @@ export default function SwapPage() {
     return pools.find((p) => p.poolId === selectedPoolId) || pools[0];
   }, [pools, selectedPoolId]);
 
+  const isTokenTokenPool = activePool?.poolType === "token-token";
+  const token1Decimals = activePool?.token1.decimals ?? 8;
+  const token1Symbol = activePool?.token1.symbol || "SPACE";
   const tokenDecimals = activePool?.token2.decimals ?? 8;
   const tokenSymbol = activePool?.token2.symbol || "TOKEN";
 
@@ -110,6 +113,14 @@ export default function SwapPage() {
     () => BigInt(positionsData?.spaceBalance || "0"),
     [positionsData]
   );
+
+  const userToken1Raw = useMemo(() => {
+    if (!isTokenTokenPool) return userSpaceRaw;
+    if (!positionsData || !activePool?.token1.tokenID) return BigInt(0);
+    return BigInt(
+      positionsData.tokenBalances[activePool.token1.tokenID]?.balance || "0"
+    );
+  }, [isTokenTokenPool, userSpaceRaw, positionsData, activePool]);
 
   const userTokenRaw = useMemo(() => {
     if (!positionsData || !activePool?.token2.tokenID) return BigInt(0);
@@ -256,23 +267,30 @@ export default function SwapPage() {
         if (mode === "swap") {
           const rawIn = parseAmountToRaw(
             swapInput,
-            spaceToToken ? 8 : tokenDecimals
+            spaceToToken ? token1Decimals : tokenDecimals
           );
           if (rawIn <= BigInt(0)) {
             setQuote(null);
             return;
           }
           setQuoteLoading(true);
+          const swapOp: SwapOperation = isTokenTokenPool
+            ? spaceToToken
+              ? "swapToken1ToToken2"
+              : "swapToken2ToToken1"
+            : spaceToToken
+            ? "swapMvcToToken"
+            : "swapTokenToMvc";
           const q = await fetchSwapQuote(network, {
             poolId: activePool.poolId,
-            operation: spaceToToken ? "swapMvcToToken" : "swapTokenToMvc",
+            operation: swapOp,
             amountIn: rawIn.toString(),
             slippageBps,
           });
           if (!cancelled) setQuote(q);
         } else if (mode === "add") {
-          const mvcRaw = parseAmountToRaw(addSpaceInput, 8);
-          if (mvcRaw <= BigInt(0)) {
+          const amt1Raw = parseAmountToRaw(addSpaceInput, token1Decimals);
+          if (amt1Raw <= BigInt(0)) {
             setQuote(null);
             return;
           }
@@ -280,7 +298,8 @@ export default function SwapPage() {
           const q = await fetchSwapQuote(network, {
             poolId: activePool.poolId,
             operation: "addLiquidity",
-            mvcAddAmount: mvcRaw.toString(),
+            mvcAddAmount: amt1Raw.toString(),
+            token1AddAmount: amt1Raw.toString(),
           });
           if (!cancelled) setQuote(q);
         } else if (mode === "remove") {
@@ -313,12 +332,14 @@ export default function SwapPage() {
     };
   }, [
     activePool,
+    isTokenTokenPool,
     mode,
     spaceToToken,
     swapInput,
     addSpaceInput,
     removePct,
     slippageBps,
+    token1Decimals,
     tokenDecimals,
     userLpRaw,
     network,
@@ -335,6 +356,8 @@ export default function SwapPage() {
         minAmountOut?: string;
         mvcAddAmount?: string;
         tokenAddAmount?: string;
+        token1AddAmount?: string;
+        token2AddAmount?: string;
         lpBurnAmount?: string;
       }
     ) => {
@@ -426,15 +449,25 @@ export default function SwapPage() {
   // Action Handlers
   const handleSwapSubmit = () => {
     if (!activePool || !quote?.amountOut) return;
-    const rawIn = parseAmountToRaw(swapInput, spaceToToken ? 8 : tokenDecimals);
-    const paySym = spaceToToken ? "SPACE" : tokenSymbol;
-    const recvSym = spaceToToken ? tokenSymbol : "SPACE";
+    const rawIn = parseAmountToRaw(
+      swapInput,
+      spaceToToken ? token1Decimals : tokenDecimals
+    );
+    const paySym = spaceToToken ? token1Symbol : tokenSymbol;
+    const recvSym = spaceToToken ? tokenSymbol : token1Symbol;
     const outDisp = formatRawAmount(
       quote.amountOut,
-      spaceToToken ? tokenDecimals : 8
+      spaceToToken ? tokenDecimals : token1Decimals
     );
+    const swapOp: SwapOperation = isTokenTokenPool
+      ? spaceToToken
+        ? "swapToken1ToToken2"
+        : "swapToken2ToToken1"
+      : spaceToToken
+      ? "swapMvcToToken"
+      : "swapTokenToMvc";
     void executeSession(
-      spaceToToken ? "swapMvcToToken" : "swapTokenToMvc",
+      swapOp,
       `Swap ${swapInput} ${paySym} → ${outDisp} ${recvSym} (Max Slippage ${(
         slippageBps / 100
       ).toFixed(1)}%)`,
@@ -448,27 +481,29 @@ export default function SwapPage() {
 
   const handleAddLiquiditySubmit = () => {
     if (!activePool || !quote?.tokenAddAmount) return;
-    const mvcRaw = parseAmountToRaw(addSpaceInput, 8);
+    const amt1Raw = parseAmountToRaw(addSpaceInput, token1Decimals);
     const tokDisp = formatRawAmount(quote.tokenAddAmount, tokenDecimals);
     void executeSession(
       "addLiquidity",
-      `Deposit ${addSpaceInput} SPACE + ${tokDisp} ${tokenSymbol} → +${formatRawInteger(
+      `Deposit ${addSpaceInput} ${token1Symbol} + ${tokDisp} ${tokenSymbol} → +${formatRawInteger(
         quote.lpMinted
       )} LP`,
       {
-        mvcAddAmount: mvcRaw.toString(),
+        mvcAddAmount: amt1Raw.toString(),
         tokenAddAmount: quote.tokenAddAmount,
+        token1AddAmount: amt1Raw.toString(),
+        token2AddAmount: quote.tokenAddAmount,
       }
     );
   };
 
   const handleRemoveLiquiditySubmit = () => {
     if (!activePool || !quote?.lpBurnAmount) return;
-    const spDisp = formatRawAmount(quote.mvcOut, 8);
+    const t1Disp = formatRawAmount(quote.mvcOut, token1Decimals);
     const tkDisp = formatRawAmount(quote.tokenOut, tokenDecimals);
     void executeSession(
       "removeLiquidity",
-      `Burn ${formatRawInteger(quote.lpBurnAmount)} LP → ${spDisp} SPACE + ${tkDisp} ${tokenSymbol}`,
+      `Burn ${formatRawInteger(quote.lpBurnAmount)} LP → ${t1Disp} ${token1Symbol} + ${tkDisp} ${tokenSymbol}`,
       {
         lpBurnAmount: quote.lpBurnAmount,
       }
@@ -478,28 +513,53 @@ export default function SwapPage() {
   const handleFillMaxPay = () => {
     if (!activePool) return;
     if (spaceToToken) {
-      // Keep 20,000 sats gas buffer for MVC covenant tx fees
-      const spendable =
-        userSpaceRaw > BigInt(25000) ? userSpaceRaw - BigInt(25000) : BigInt(0);
-      setSwapInput(formatRawAmount(spendable, 8, 8).replace(/,/g, ""));
+      if (isTokenTokenPool) {
+        setSwapInput(
+          formatRawAmount(userToken1Raw, token1Decimals, 8).replace(/,/g, "")
+        );
+      } else {
+        // Keep 25,000 sats gas buffer for MVC covenant tx fees
+        const spendable =
+          userSpaceRaw > BigInt(25000)
+            ? userSpaceRaw - BigInt(25000)
+            : BigInt(0);
+        setSwapInput(formatRawAmount(spendable, 8, 8).replace(/,/g, ""));
+      }
     } else {
-      setSwapInput(formatRawAmount(userTokenRaw, tokenDecimals, 8).replace(/,/g, ""));
+      setSwapInput(
+        formatRawAmount(userTokenRaw, tokenDecimals, 8).replace(/,/g, "")
+      );
     }
   };
 
-  const paySymbol = spaceToToken ? "SPACE" : tokenSymbol;
-  const recvSymbol = spaceToToken ? tokenSymbol : "SPACE";
+  const paySymbol = spaceToToken ? token1Symbol : tokenSymbol;
+  const recvSymbol = spaceToToken ? tokenSymbol : token1Symbol;
+  const payIsSpace = !isTokenTokenPool && spaceToToken;
+  const recvIsSpace = !isTokenTokenPool && !spaceToToken;
+  const payDecimals = spaceToToken ? token1Decimals : tokenDecimals;
+  const recvDecimals = spaceToToken ? tokenDecimals : token1Decimals;
   const payBalFormatted = spaceToToken
-    ? formatRawAmount(userSpaceRaw, 8, 6)
+    ? formatRawAmount(userToken1Raw, token1Decimals, 6)
     : formatRawAmount(userTokenRaw, tokenDecimals, 6);
   const recvBalFormatted = spaceToToken
     ? formatRawAmount(userTokenRaw, tokenDecimals, 6)
-    : formatRawAmount(userSpaceRaw, 8, 6);
+    : formatRawAmount(userToken1Raw, token1Decimals, 6);
 
-  const payRawBig = parseAmountToRaw(swapInput, spaceToToken ? 8 : tokenDecimals);
+  const payRawBig = parseAmountToRaw(swapInput, payDecimals);
   const insufficientSwapBal =
     Boolean(mvcAddress) &&
-    payRawBig > (spaceToToken ? userSpaceRaw : userTokenRaw);
+    payRawBig > (spaceToToken ? userToken1Raw : userTokenRaw);
+
+  const addToken1RawBig = parseAmountToRaw(addSpaceInput, token1Decimals);
+  const addToken2RawBig = quote?.tokenAddAmount
+    ? BigInt(quote.tokenAddAmount)
+    : BigInt(0);
+  const insufficientAddToken1 =
+    Boolean(mvcAddress) && addToken1RawBig > userToken1Raw;
+  const insufficientAddToken2 =
+    Boolean(mvcAddress) &&
+    addToken2RawBig > BigInt(0) &&
+    addToken2RawBig > userTokenRaw;
 
   const impactBps = quote?.priceImpactBps ?? 0;
   const impactClass =
@@ -594,38 +654,64 @@ export default function SwapPage() {
             <section className="poolStrip">
               {pools.map((p) => {
                 const isActive = activePool?.poolId === p.poolId;
-                const sym = p.token2.symbol;
-                const spot = formatSpotPrice(p.r1, p.r2, p.token2.decimals);
-                const tvlSpace = formatRawAmount(BigInt(p.r1) * BigInt(2), 8, 5);
+                const isTT = p.poolType === "token-token";
+                const sym1 = p.token1.symbol;
+                const sym2 = p.token2.symbol;
+                const dec1 = p.token1.decimals ?? 8;
+                const dec2 = p.token2.decimals ?? 8;
+                const spot = formatSpotPrice(p.r1, p.r2, dec2, dec1);
+                const tvlBase = formatRawAmount(BigInt(p.r1) * BigInt(2), dec1, 4);
                 return (
                   <div
                     key={p.poolId}
                     className={`poolTile ${isActive ? "active" : ""}`}
-                    onClick={() => setSelectedPoolId(p.poolId)}
+                    onClick={() => {
+                      setSelectedPoolId(p.poolId);
+                      setQuote(null);
+                      if (isTT) {
+                        setSwapInput("0.01");
+                        setAddSpaceInput("0.05");
+                      } else {
+                        setSwapInput("0.00002");
+                        setAddSpaceInput("0.0001");
+                      }
+                    }}
                   >
                     <div className="ptTop">
                       <div className="ptPair">
                         <div className="ptIcons">
-                          <img className="tkIco" src={mvcIcon} alt="SPACE" />
+                          {isTT ? (
+                            <span
+                              className="tkIco"
+                              style={{ background: getTokenAccentColor(sym1) }}
+                            >
+                              {sym1.slice(0, 2).toUpperCase()}
+                            </span>
+                          ) : (
+                            <img className="tkIco" src={mvcIcon} alt="SPACE" />
+                          )}
                           <span
                             className="tkIco"
-                            style={{ background: getTokenAccentColor(sym) }}
+                            style={{ background: getTokenAccentColor(sym2) }}
                           >
-                            {sym.slice(0, 2).toUpperCase()}
+                            {sym2.slice(0, 2).toUpperCase()}
                           </span>
                         </div>
                         <span>{p.pairName}</span>
                       </div>
                       <span className="ptTag">
+                        {isTT ? "FT/FT · " : ""}
                         {p.verified ? "Verified" : "Pool"} ·{" "}
                         {(p.feeRateBps / 100).toFixed(2)}%
                       </span>
                     </div>
                     <div className="ptBottom">
                       <span className="ptPrice">
-                        1 SP = {spot} {sym}
+                        1 {isTT ? sym1 : "SP"} = {spot} {sym2}
                       </span>
-                      <span className="ptTvl">TVL {tvlSpace} SP</span>
+                      <span className="ptTvl">
+                        TVL {tvlBase} {isTT ? sym1 : "SP"}
+                      </span>
                     </div>
                   </div>
                 );
@@ -713,17 +799,21 @@ export default function SwapPage() {
                             onChange={(e) => setSwapInput(e.target.value)}
                             placeholder="0.00"
                           />
-                          {renderTokenBadge(paySymbol, spaceToToken)}
+                          {renderTokenBadge(paySymbol, payIsSpace)}
                         </div>
                         <div className="twFoot">
                           <span>
                             {formatRawInteger(payRawBig)}{" "}
-                            {spaceToToken ? "sats" : "raw"}
+                            {payIsSpace ? "sats" : "raw"}
                           </span>
                           <span>
                             <Trans>Pool Reserve</Trans>:{" "}
                             {spaceToToken
-                              ? `${formatRawAmount(activePool.r1, 8, 8)} SPACE`
+                              ? `${formatRawAmount(
+                                  activePool.r1,
+                                  token1Decimals,
+                                  isTokenTokenPool ? 4 : 8
+                                )} ${token1Symbol}`
                               : `${formatRawAmount(
                                   activePool.r2,
                                   tokenDecimals,
@@ -763,17 +853,17 @@ export default function SwapPage() {
                               : quote?.amountOut
                               ? formatRawAmount(
                                   quote.amountOut,
-                                  spaceToToken ? tokenDecimals : 8,
+                                  recvDecimals,
                                   8
                                 )
                               : "0.0000"}
                           </div>
-                          {renderTokenBadge(recvSymbol, !spaceToToken)}
+                          {renderTokenBadge(recvSymbol, recvIsSpace)}
                         </div>
                         <div className="twFoot">
                           <span>
                             {formatRawInteger(quote?.amountOut || "0")}{" "}
-                            {spaceToToken ? "raw" : "sats"}
+                            {recvIsSpace ? "sats" : "raw"}
                           </span>
                           <span>
                             <Trans>Pool Reserve</Trans>:{" "}
@@ -783,7 +873,11 @@ export default function SwapPage() {
                                   tokenDecimals,
                                   4
                                 )} ${tokenSymbol}`
-                              : `${formatRawAmount(activePool.r1, 8, 8)} SPACE`}
+                              : `${formatRawAmount(
+                                  activePool.r1,
+                                  token1Decimals,
+                                  isTokenTokenPool ? 4 : 8
+                                )} ${token1Symbol}`}
                           </span>
                         </div>
                       </div>
@@ -797,7 +891,8 @@ export default function SwapPage() {
                             {formatSpotPrice(
                               activePool.r1,
                               activePool.r2,
-                              tokenDecimals
+                              tokenDecimals,
+                              token1Decimals
                             )}{" "}
                             {tokenSymbol}
                           </div>
@@ -818,7 +913,7 @@ export default function SwapPage() {
                             {quote?.minAmountOut
                               ? `${formatRawAmount(
                                   quote.minAmountOut,
-                                  spaceToToken ? tokenDecimals : 8,
+                                  recvDecimals,
                                   6
                                 )} ${recvSymbol}`
                               : "—"}
@@ -873,11 +968,12 @@ export default function SwapPage() {
                       <div className="tWell" style={{ marginBottom: 12 }}>
                         <div className="twTop">
                           <span>
-                            <Trans>Deposit SPACE (50% Value)</Trans>
+                            <Trans>Deposit</Trans> {token1Symbol} (
+                            <Trans>50% Value</Trans>)
                           </span>
                           <span className="twBal">
                             <Trans>Balance</Trans>:{" "}
-                            {formatRawAmount(userSpaceRaw, 8, 6)}
+                            {formatRawAmount(userToken1Raw, token1Decimals, 6)}
                           </span>
                         </div>
                         <div className="twMain">
@@ -889,12 +985,12 @@ export default function SwapPage() {
                             onChange={(e) => setAddSpaceInput(e.target.value)}
                             placeholder="0.00"
                           />
-                          {renderTokenBadge("SPACE", true)}
+                          {renderTokenBadge(token1Symbol, !isTokenTokenPool)}
                         </div>
                         <div className="twFoot">
                           <span>
-                            {formatRawInteger(parseAmountToRaw(addSpaceInput, 8))}{" "}
-                            sats
+                            {formatRawInteger(addToken1RawBig)}{" "}
+                            {isTokenTokenPool ? "raw" : "sats"}
                           </span>
                           <span>
                             <Trans>Matched proportionally</Trans>
@@ -905,7 +1001,7 @@ export default function SwapPage() {
                       <div className="tWell">
                         <div className="twTop">
                           <span>
-                            <Trans>Auto-Matched Token</Trans>
+                            <Trans>Auto-Matched Token</Trans> ({tokenSymbol})
                           </span>
                           <span className="twBal">
                             <Trans>Balance</Trans>:{" "}
@@ -972,7 +1068,11 @@ export default function SwapPage() {
                         className="ctaPrimary"
                         disabled={
                           Boolean(mvcAddress) &&
-                          (quoteLoading || !quote?.lpMinted || Boolean(quoteError))
+                          (quoteLoading ||
+                            !quote?.lpMinted ||
+                            Boolean(quoteError) ||
+                            insufficientAddToken1 ||
+                            insufficientAddToken2)
                         }
                         onClick={
                           mvcAddress
@@ -982,6 +1082,10 @@ export default function SwapPage() {
                       >
                         {!mvcAddress ? (
                           <Trans>Connect Metalet (MVC) to Add Liquidity</Trans>
+                        ) : insufficientAddToken1 ? (
+                          `Insufficient ${token1Symbol} Balance`
+                        ) : insufficientAddToken2 ? (
+                          `Insufficient ${tokenSymbol} Balance`
                         ) : (
                           <Trans>Deposit &amp; Mint LP Tokens</Trans>
                         )}
@@ -1041,16 +1145,22 @@ export default function SwapPage() {
                         </div>
                         <div className="mCell">
                           <div className="mK">
-                            <Trans>Claim SPACE</Trans>
+                            <Trans>Claim</Trans> {token1Symbol}
                           </div>
                           <div className="mV lime">
                             {quote?.mvcOut
-                              ? `${formatRawAmount(quote.mvcOut, 8, 8)}`
+                              ? `${formatRawAmount(
+                                  quote.mvcOut,
+                                  token1Decimals,
+                                  isTokenTokenPool ? 6 : 8
+                                )}`
                               : "0"}
                           </div>
                         </div>
                         <div className="mCell">
-                          <div className="mK">Claim {tokenSymbol}</div>
+                          <div className="mK">
+                            <Trans>Claim</Trans> {tokenSymbol}
+                          </div>
                           <div className="mV lime">
                             {quote?.tokenOut
                               ? `${formatRawAmount(
@@ -1117,15 +1227,15 @@ export default function SwapPage() {
                     <div className="lpSplit">
                       <div className="lpBox">
                         <div className="lpBoxL">
-                          <Trans>Redeemable SPACE</Trans>
+                          <Trans>Redeemable</Trans> {token1Symbol}
                         </div>
                         <div className="lpBoxV">
                           {formatRawAmount(
                             activePosition?.underlyingMvc || "0",
-                            8,
-                            8
+                            token1Decimals,
+                            isTokenTokenPool ? 6 : 8
                           )}{" "}
-                          SPACE
+                          {token1Symbol}
                         </div>
                       </div>
                       <div className="lpBox">
@@ -1181,9 +1291,14 @@ export default function SwapPage() {
                     </div>
                     <div className="kvList">
                       <div className="kvRow">
-                        <span>SPACE Reserve (R1)</span>
+                        <span>{token1Symbol} Reserve (R1)</span>
                         <strong>
-                          {formatRawAmount(activePool.r1, 8, 8)} SPACE
+                          {formatRawAmount(
+                            activePool.r1,
+                            token1Decimals,
+                            isTokenTokenPool ? 4 : 8
+                          )}{" "}
+                          {token1Symbol}
                         </strong>
                       </div>
                       <div className="kvRow">
@@ -1235,7 +1350,9 @@ export default function SwapPage() {
                             marginBottom: 2,
                           }}
                         >
-                          SwapMain Whitelist · Metalet Local Sign
+                          {isTokenTokenPool
+                            ? "TokenSwap Direct Pool · Metalet Local Sign"
+                            : "SwapMain Whitelist · Metalet Local Sign"}
                         </div>
                         <div
                           style={{
@@ -1280,10 +1397,12 @@ export default function SwapPage() {
                             rel="noreferrer"
                           >
                             <span className="actTag">
-                              {item.operation === "swapMvcToToken"
-                                ? "BUY"
-                                : item.operation === "swapTokenToMvc"
-                                ? "SELL"
+                              {item.operation === "swapMvcToToken" ||
+                              item.operation === "swapToken1ToToken2"
+                                ? "SWAP 1→2"
+                                : item.operation === "swapTokenToMvc" ||
+                                  item.operation === "swapToken2ToToken1"
+                                ? "SWAP 2→1"
                                 : item.operation === "addLiquidity"
                                 ? "ADD LP"
                                 : "REMOVE LP"}
