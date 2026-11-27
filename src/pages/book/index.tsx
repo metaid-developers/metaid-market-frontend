@@ -478,6 +478,18 @@ export default function BookPage() {
       setQuoteError("");
       return;
     }
+    const hasCounterLiquidity =
+      side === "buy"
+        ? (depth?.asks?.length || 0) > 0 || (activePair.askCount || 0) > 0
+        : (depth?.bids?.length || 0) > 0 || (activePair.bidCount || 0) > 0;
+    if (!hasCounterLiquidity) {
+      setRoutePlan(null);
+      setQuoteLoading(false);
+      setQuoteError(
+        `No open ${side === "buy" ? "Ask" : "Bid"} orders on ${tokenSymbol} / ${quoteSymbol} yet. Switch to Limit to post a resting order.`
+      );
+      return;
+    }
     const targetRaw = parseAmountToRaw(amountInput, tokenDecimals);
     if (targetRaw <= BigInt(0) || targetRaw > BigInt(Number.MAX_SAFE_INTEGER)) {
       setRoutePlan(null);
@@ -499,14 +511,21 @@ export default function BookPage() {
         setRoutePlan(plan);
       } catch (err: any) {
         setRoutePlan(null);
-        setQuoteError(err?.message || "Insufficient liquidity for requested amount");
+        const msg = err?.message || "Insufficient liquidity for requested amount";
+        if (/no available (buy|sell) liquidity/i.test(msg)) {
+          setQuoteError(
+            `No open ${side === "buy" ? "Ask" : "Bid"} orders on ${tokenSymbol} / ${quoteSymbol} yet. Switch to Limit to post a resting order.`
+          );
+        } else {
+          setQuoteError(msg);
+        }
       } finally {
         setQuoteLoading(false);
       }
     }, 260);
 
     return () => window.clearTimeout(timer);
-  }, [orderType, activePair, amountInput, tokenDecimals, side, network]);
+  }, [orderType, activePair, depth, amountInput, tokenDecimals, tokenSymbol, quoteSymbol, side, network]);
 
   // Computed KPI values
   const kpiStats = useMemo(() => {

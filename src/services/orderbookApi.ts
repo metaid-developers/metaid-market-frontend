@@ -262,6 +262,21 @@ export function getOrderbookWsUrl(
   return `${wsBase}/ws${query ? `?${query}` : ""}`;
 }
 
+function extractOrderbookErrorMessage(err: any): string {
+  const fromResp =
+    err?.response?.data?.message ||
+    err?.data?.message ||
+    err?.info?.message ||
+    (typeof err?.response?.data === "string" ? err.response.data : "");
+  if (fromResp && typeof fromResp === "string") {
+    return fromResp.trim();
+  }
+  if (err?.message && typeof err.message === "string") {
+    return err.message;
+  }
+  return "Orderbook API request failed";
+}
+
 function unwrap<T>(res: OrderbookApiEnvelope<T>): T {
   if (!res || typeof res.code !== "number") {
     throw new Error("Invalid response from Orderbook API");
@@ -272,14 +287,26 @@ function unwrap<T>(res: OrderbookApiEnvelope<T>): T {
   return res.data;
 }
 
+async function obRequest<T>(url: string, options: Record<string, any>): Promise<T> {
+  try {
+    const res = await request<OrderbookApiEnvelope<T>>(url, {
+      skipErrorHandler: true,
+      ...options,
+    });
+    return unwrap(res);
+  } catch (err: any) {
+    throw new Error(extractOrderbookErrorMessage(err));
+  }
+}
+
 export async function fetchOrderbookPairs(
   network: API.Network
 ): Promise<{ pairs: OrderbookPairSummary[]; lastSeq: number }> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<
-    OrderbookApiEnvelope<{ pairs: OrderbookPairSummary[]; lastSeq: number }>
-  >(`${prefix}/pairs`, { method: "GET" });
-  const data = unwrap(res);
+  const data = await obRequest<{ pairs: OrderbookPairSummary[]; lastSeq: number }>(
+    `${prefix}/pairs`,
+    { method: "GET" }
+  );
   return {
     pairs: Array.isArray(data?.pairs) ? data.pairs : [],
     lastSeq: typeof data?.lastSeq === "number" ? data.lastSeq : 0,
@@ -293,14 +320,10 @@ export async function fetchOrderbookDepth(
   limit = 30
 ): Promise<OrderbookDepthSnapshot> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookDepthSnapshot>>(
-    `${prefix}/depth`,
-    {
-      method: "GET",
-      params: { pair, precision, limit },
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookDepthSnapshot>(`${prefix}/depth`, {
+    method: "GET",
+    params: { pair, precision, limit },
+  });
 }
 
 export async function fetchOrderbookTrades(
@@ -309,13 +332,14 @@ export async function fetchOrderbookTrades(
   limit = 50
 ): Promise<OrderbookTradeRecord[]> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<
-    OrderbookApiEnvelope<{ pairKey: string; trades: OrderbookTradeRecord[] }>
-  >(`${prefix}/trades`, {
-    method: "GET",
-    params: { pair, limit },
-  });
-  return unwrap(res).trades || [];
+  const data = await obRequest<{ pairKey: string; trades: OrderbookTradeRecord[] }>(
+    `${prefix}/trades`,
+    {
+      method: "GET",
+      params: { pair, limit },
+    }
+  );
+  return data.trades || [];
 }
 
 export async function fetchOrderbookKlines(
@@ -325,17 +349,15 @@ export async function fetchOrderbookKlines(
   limit = 120
 ): Promise<OrderbookKlineBar[]> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<
-    OrderbookApiEnvelope<{
-      pairKey: string;
-      interval: string;
-      klines: OrderbookKlineBar[];
-    }>
-  >(`${prefix}/klines`, {
+  const data = await obRequest<{
+    pairKey: string;
+    interval: string;
+    klines: OrderbookKlineBar[];
+  }>(`${prefix}/klines`, {
     method: "GET",
     params: { pair, interval, limit },
   });
-  return unwrap(res).klines || [];
+  return data.klines || [];
 }
 
 export async function fetchOrderbookOrders(
@@ -348,13 +370,11 @@ export async function fetchOrderbookOrders(
   }
 ): Promise<OrderbookLiveOrder[]> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<
-    OrderbookApiEnvelope<{ orders: OrderbookLiveOrder[] }>
-  >(`${prefix}/orders`, {
+  const data = await obRequest<{ orders: OrderbookLiveOrder[] }>(`${prefix}/orders`, {
     method: "GET",
     params,
   });
-  return unwrap(res).orders || [];
+  return data.orders || [];
 }
 
 export async function quoteOrderbookTake(
@@ -373,14 +393,10 @@ export async function quoteOrderbookTake(
   }
 ): Promise<OrderbookRoutePlan> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookRoutePlan>>(
-    `${prefix}/take/quote`,
-    {
-      method: "POST",
-      data: payload,
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookRoutePlan>(`${prefix}/take/quote`, {
+    method: "POST",
+    data: payload,
+  });
 }
 
 export async function prepareOrderbookPlace(
@@ -407,14 +423,10 @@ export async function prepareOrderbookPlace(
   }
 ): Promise<OrderbookPrepareResult> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookPrepareResult>>(
-    `${prefix}/place/prepare`,
-    {
-      method: "POST",
-      data: payload,
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookPrepareResult>(`${prefix}/place/prepare`, {
+    method: "POST",
+    data: payload,
+  });
 }
 
 export async function prepareOrderbookTake(
@@ -435,14 +447,10 @@ export async function prepareOrderbookTake(
   }
 ): Promise<OrderbookPrepareResult> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookPrepareResult>>(
-    `${prefix}/take/prepare`,
-    {
-      method: "POST",
-      data: payload,
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookPrepareResult>(`${prefix}/take/prepare`, {
+    method: "POST",
+    data: payload,
+  });
 }
 
 export async function prepareOrderbookCancel(
@@ -458,14 +466,10 @@ export async function prepareOrderbookCancel(
   }
 ): Promise<OrderbookPrepareResult> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookPrepareResult>>(
-    `${prefix}/cancel/prepare`,
-    {
-      method: "POST",
-      data: payload,
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookPrepareResult>(`${prefix}/cancel/prepare`, {
+    method: "POST",
+    data: payload,
+  });
 }
 
 export async function submitOrderbookFinalize(
@@ -478,18 +482,14 @@ export async function submitOrderbookFinalize(
   }
 ): Promise<OrderbookFinalizeResult> {
   const prefix = getOrderbookApiPrefix(network);
-  const res = await request<OrderbookApiEnvelope<OrderbookFinalizeResult>>(
-    `${prefix}/${kind}/submit`,
-    {
-      method: "POST",
-      data: {
-        draftId: payload.draftId,
-        signatures: payload.signatures,
-        broadcast: payload.broadcast ?? true,
-      },
-    }
-  );
-  return unwrap(res);
+  return obRequest<OrderbookFinalizeResult>(`${prefix}/${kind}/submit`, {
+    method: "POST",
+    data: {
+      draftId: payload.draftId,
+      signatures: payload.signatures,
+      broadcast: payload.broadcast ?? true,
+    },
+  });
 }
 
 /**
