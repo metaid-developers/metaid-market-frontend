@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MetaID.market — NFT · Direction 1: 展厅 Gallery</title>
+<!--
+  设计稿假设 / Assumptions
+  - 专辑信息(名称、genesis、codehash、总量、发行日期)与 NFT 图片 = 链上真实数据(MetaContract NFT, 经 metalet wallet-api 验证)。
+  - 挂单价格、成交动态、24h/累计成交、钱包持有的 NFT = 演示数据(种子化随机生成,刷新不变)。
+  - Banner、专辑描述文案、上架哪些专辑、收款币种白名单 = 运营配置位。
+  - 平台手续费 2% 为待定参数;FT 结算走 NftSellForToken 合约,SPACE 结算走 NftSell 合约(合约名为示意)。
+  - 本文件为纯设计稿:无后端、无真实签名交互,点击「签名/购买」仅模拟流程。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000;--card:#10120f;--card-2:#161914;--card-3:#1d211a;
+  --bevel:rgba(255,255,255,.11);--border:rgba(255,255,255,.075);
+  --lime:#d4f66b;--lime-hover:#e2fa95;--lime-tint:rgba(212,246,107,.10);--lime-line:rgba(212,246,107,.32);
+  --warn:#f59e0b;--red:#f25555;
+  --text-1:#f5f6f1;--text-2:rgba(245,246,241,.66);--text-3:rgba(245,246,241,.38);
+  --font-sans:"HarmonyOS Sans","Inter",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --font-mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,monospace;
+  --font-pixel:"Silkscreen","JetBrains Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text-1);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;min-height:100vh}
+button{font-family:inherit;cursor:pointer;background:none;border:none;color:inherit}
+input,select{font-family:inherit}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px;border-radius:4px}
+img.pix{image-rendering:pixelated}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.pixelnum{font-family:var(--font-pixel);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+
+/* Header */
+.header{position:sticky;top:0;z-index:120;padding:13px 40px;background:rgba(0,0,0,.88);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between}
+.h-left{display:flex;align-items:center;gap:40px}
+.logo{display:flex;align-items:center;cursor:pointer}
+.logo svg{height:26px;width:auto}
+.navs{display:flex;align-items:center;gap:30px}
+.nav{font-size:15px;font-weight:700;color:rgba(255,255,255,.78);cursor:pointer}
+.nav.launch{background:linear-gradient(90deg,#ff0f57 5%,#ff6224 108%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav.active{color:var(--lime)}
+.h-right{display:flex;align-items:center;gap:10px}
+.lang-chip{padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--border);font-size:12px;color:var(--text-2)}
+.wallet-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--card-2);border:1px solid var(--lime-line);font-size:12.5px;font-weight:600}
+.wallet-pill .bal{font-family:var(--font-mono);color:var(--lime);font-size:12px}
+.wallet-pill img{width:16px;height:16px;border-radius:50%}
+
+.container{max-width:1280px;margin:0 auto;padding:22px 24px 90px}
+
+/* price tag chip */
+.ptag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 4px;border-radius:999px;background:var(--card-3);border:1px solid var(--border);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:12px;font-weight:600;white-space:nowrap}
+.ptag img{width:16px!important;height:16px!important;border-radius:50%}
+.ptag.cpt{padding:2px 8px 2px 3px;font-size:11px}
+.ptag.cpt img{width:14px!important;height:14px!important}
+.ptag .sym{color:var(--text-3);font-size:10.5px;font-weight:700}
+.usd{color:var(--text-3);font-size:11px;font-family:var(--font-mono);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* buttons */
+.btn-lime{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--lime);color:#000;font-weight:800;font-size:14px;padding:11px 22px;border-radius:12px;transition:background .15s}
+.btn-lime:hover{background:var(--lime-hover)}
+.btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--text-1);font-weight:700;font-size:14px;padding:11px 22px;border-radius:12px;border:1px solid rgba(255,255,255,.18);transition:border-color .15s}
+.btn-ghost:hover{border-color:var(--lime-line)}
+
+/* ===== HOME ===== */
+.hero{position:relative;height:440px;border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--border);box-shadow:inset 0 1px 0 var(--bevel)}
+.slide{position:absolute;inset:0;opacity:0;transition:opacity .7s ease;pointer-events:none}
+.slide.on{opacity:1;pointer-events:auto}
+.slide .collage{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:0;align-content:flex-start;justify-content:flex-end;overflow:hidden}
+.slide .collage img{width:110px;height:110px;object-fit:cover;opacity:.9}
+.slide .shade{position:absolute;inset:0;background:linear-gradient(100deg,#000 22%,rgba(0,0,0,.86) 42%,rgba(0,0,0,.25) 72%,rgba(0,0,0,.55) 100%)}
+.slide .txt{position:absolute;left:48px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;max-width:520px;z-index:2}
+.eyebrow{font-family:var(--font-pixel);font-size:11px;color:var(--lime);letter-spacing:.14em;margin-bottom:14px}
+.slide h1{font-size:42px;font-weight:900;line-height:1.12;letter-spacing:-.01em;margin-bottom:14px}
+.slide .sub{color:var(--text-2);font-size:14px;margin-bottom:26px}
+.slide .cta-row{display:flex;gap:12px}
+.slot-tag{position:absolute;top:14px;right:16px;z-index:3;font-size:10.5px;color:rgba(255,255,255,.55);font-family:var(--font-mono);letter-spacing:.04em;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.dots{position:absolute;bottom:18px;left:48px;z-index:3;display:flex;gap:8px}
+.dot{width:26px;height:4px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;cursor:pointer;position:relative}
+.dot.on::after{content:'';position:absolute;inset:0;background:var(--lime);transform-origin:left;animation:dotfill 6s linear forwards}
+@keyframes dotfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.dot.on::after{animation:none}}
+
+.sec-head{display:flex;align-items:baseline;gap:14px;margin:44px 0 18px}
+.sec-head h2{font-size:22px;font-weight:900}
+.sec-head .note{color:var(--text-3);font-size:12.5px}
+
+.album-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.acard{background:var(--card);border:1px solid var(--border);box-shadow:inset 0 1px 0 var(--bevel);border-radius:20px;overflow:hidden;cursor:pointer;transition:transform .18s ease,border-color .18s}
+.acard:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.16)}
+.acover{position:relative;height:132px;overflow:hidden;display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start}
+.acover img{width:66px;height:66px}
+.acover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.72))}
+.abody{padding:0 22px 20px;position:relative}
+.aavatar{width:88px;height:88px;border-radius:18px;border:2px solid var(--lime-line);box-shadow:0 4px 18px rgba(0,0,0,.6);margin-top:-44px;position:relative;z-index:2;background:var(--card-2)}
+.aname-row{display:flex;align-items:center;gap:10px;margin-top:12px}
+.aname{font-size:19px;font-weight:900}
+.verified{font-size:10.5px;font-weight:700;color:var(--lime);background:var(--lime-tint);border:1px solid var(--lime-line);border-radius:6px;padding:2px 7px}
+.agenesis{font-family:var(--font-mono);font-size:11.5px;color:var(--text-3);margin-top:5px}
+.astats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.astat .k{font-size:10.5px;color:var(--text-3);margin-bottom:6px}
+.astat .v{font-family:var(--font-mono);font-size:12.5px;font-weight:700}
+.athumbs{display:flex;gap:8px;margin-top:16px}
+.athumb{flex:1;display:flex;flex-direction:column;gap:6px}
+.athumb>img{width:100%;aspect-ratio:1;border-radius:10px;background:var(--card-2);display:block}
+.athumb .ptag{max-width:100%;overflow:hidden}
+.athumb .ptag .num{overflow:hidden;text-overflow:ellipsis}
+
+.sales-strip{margin-top:44px}
+.sales-wrap{position:relative}
+.sales-wrap::after{content:'';position:absolute;top:0;bottom:0;right:0;width:90px;background:linear-gradient(90deg,rgba(0,0,0,0),#000);pointer-events:none}
+.sales-row{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+.sale-cell{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:8px 14px 8px 8px;flex-shrink:0}
+.sale-cell>img{width:40px;height:40px;border-radius:9px}
+.sale-cell .sc-id{font-family:var(--font-pixel);font-size:10.5px;color:var(--text-2)}
+.sale-cell .sc-time{font-size:10.5px;color:var(--text-3)}
+
+/* ===== ALBUM PAGE ===== */
+.abanner{position:relative;height:300px;border-radius:20px;overflow:hidden;border:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;background:var(--card)}
+.abanner img{width:100px;height:100px}
+.abanner .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.9) 8%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.18) 100%)}
+.ahead{display:flex;align-items:flex-start;gap:22px;margin-top:0;padding:18px 8px 0;position:relative;z-index:2;flex-wrap:wrap}
+.ahead .aavatar{width:112px;height:112px;border-radius:22px;margin-top:-56px;border-width:2px;flex-shrink:0}
+.ahead .ainfo{flex:1;min-width:280px;padding-top:2px}
+.ahead h1{font-size:30px;font-weight:900}
+.ahead .desc{color:var(--text-2);font-size:13.5px;margin-top:8px;max-width:640px;line-height:1.6}
+.chain-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:10px;font-family:var(--font-mono);font-size:11.5px;color:var(--text-3)}
+.chain-row .citem{display:inline-flex;align-items:center;gap:6px}
+.copy-ic{opacity:.55;cursor:pointer}
+.copy-ic:hover{opacity:1}
+.ahead .act{margin-left:auto;padding-bottom:6px}
+.stats-strip{display:flex;gap:0;margin-top:26px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.stat-cell{padding:16px 26px 16px 0;margin-right:26px;border-right:1px solid var(--border)}
+.stat-cell:last-child{border-right:none}
+.stat-cell .k{font-size:11px;color:var(--text-3);margin-bottom:7px}
+.stat-cell .v{font-family:var(--font-mono);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat-cell .v small{font-size:10.5px;color:var(--text-3);font-weight:400;margin-left:4px}
+
+.toolbar{position:sticky;top:63px;z-index:90;background:rgba(0,0,0,.9);backdrop-filter:blur(14px);padding:14px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.tabs{display:flex;gap:4px}
+.tab{padding:8px 16px;border-radius:10px;font-size:13.5px;font-weight:700;color:var(--text-2);cursor:pointer}
+.tab:hover{color:var(--text-1)}
+.tab.on{background:var(--card-3);color:var(--text-1)}
+.tab .cnt{font-family:var(--font-mono);font-size:11px;color:var(--lime);margin-left:5px}
+.tool-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{padding:6px 13px;border-radius:999px;background:var(--card-2);border:1px solid var(--border);font-size:12px;font-weight:700;color:var(--text-2);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.pill img{width:14px;height:14px;border-radius:50%}
+.pill .n{font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)}
+.pill.on{border-color:var(--lime-line);color:var(--lime);background:var(--lime-tint)}
+.sel,.search{background:var(--card-2);border:1px solid var(--border);border-radius:10px;color:var(--text-1);font-size:12.5px;padding:8px 12px}
+.search{width:120px;font-family:var(--font-mono)}
+.search::placeholder{color:var(--text-3)}
+
+.nft-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:22px}
+.ncard{background:var(--card);border:1px solid var(--border);box-shadow:inset 0 1px 0 var(--bevel);border-radius:16px;overflow:hidden;cursor:pointer;transition:transform .16s ease,border-color .16s;position:relative}
+.ncard:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.18)}
+.ncard .nimg{position:relative;aspect-ratio:1}
+.ncard .nimg img{width:100%;height:100%;display:block}
+.ncard .buyhover{position:absolute;inset:auto 10px 10px;display:flex;justify-content:center;opacity:0;transition:opacity .15s}
+.ncard:hover .buyhover{opacity:1}
+.buyhover .bh{padding:7px 20px;border-radius:9px;background:var(--lime);color:#000;font-weight:800;font-size:12.5px;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.nbody{padding:10px 12px 12px}
+.nid{font-family:var(--font-pixel);font-size:11px;color:var(--text-1)}
+.nname{font-size:10.5px;color:var(--text-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nprice{margin-top:9px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.nprice .usd{white-space:nowrap}
+
+.mybadge{position:absolute;top:8px;left:8px;z-index:2;font-size:9.5px;font-weight:800;color:#000;background:var(--lime);border-radius:6px;padding:2px 7px}
+.bh.mine-cancel{background:var(--card-3);color:var(--red);border:1px solid rgba(242,85,85,.4)}
+
+/* drawer */
+.drawer-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer-mask.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:94vw;background:var(--card);border-left:1px solid var(--border);z-index:201;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;padding:22px}
+.drawer.on{transform:none}
+.dx{margin-left:auto;display:flex;color:var(--text-3);font-size:18px;padding:4px 8px}
+.dimg{width:100%;aspect-ratio:1;border-radius:16px;margin-top:6px}
+.drow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.drow .k{color:var(--text-3);font-size:12px}
+.drow .v{font-family:var(--font-mono);font-size:12.5px}
+.dtitle{font-size:17px;font-weight:900;margin-top:14px}
+
+/* modal */
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:300;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-mask.on{display:flex}
+.modal{background:var(--card-2);border:1px solid var(--border);box-shadow:inset 0 1px 0 var(--bevel),0 24px 80px rgba(0,0,0,.6);border-radius:20px;width:560px;max-width:96vw;max-height:93vh;overflow-y:auto;padding:20px 24px}
+.modal h3{font-size:17px;font-weight:900;margin-bottom:4px}
+.msub{font-size:12px;color:var(--text-3);margin-bottom:16px}
+.mlabel{font-size:11.5px;font-weight:700;color:var(--text-2);margin:11px 0 7px}
+.mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.mini{position:relative;border-radius:12px;overflow:hidden;cursor:pointer;border:2px solid transparent}
+.mini img{width:100%;aspect-ratio:1;display:block}
+.mini.sel{border-color:var(--lime);box-shadow:0 0 0 2px var(--lime-tint)}
+.mini .mno{position:absolute;left:6px;bottom:5px;font-family:var(--font-pixel);font-size:9px;color:#fff;text-shadow:0 1px 4px #000}
+.seg{display:flex;gap:8px}
+.segbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px;border-radius:12px;background:var(--card);border:1px solid var(--border);font-weight:800;font-size:13.5px;cursor:pointer;color:var(--text-2)}
+.segbtn img{width:20px;height:20px;border-radius:50%}
+.segbtn.on{border-color:var(--lime-line);background:var(--lime-tint);color:var(--lime)}
+.cap{font-size:11px;color:var(--text-3);margin-top:7px}
+.pricewrap{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:6px 14px 6px 8px}
+.pricewrap img{width:22px;height:22px;border-radius:50%}
+.pricewrap input{flex:1;background:none;border:none;color:var(--text-1);font-family:var(--font-mono);font-size:19px;font-weight:700;padding:8px 0;outline:none;font-variant-numeric:tabular-nums}
+.pricewrap .unit{font-weight:800;font-size:13px;color:var(--text-2)}
+.quickrow{display:flex;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap}
+.qchip{padding:5px 11px;border-radius:999px;background:var(--card-3);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--text-2);cursor:pointer}
+.qchip:hover{border-color:var(--lime-line);color:var(--lime)}
+.floorhint{font-size:11px;color:var(--text-3);font-family:var(--font-mono)}
+.bd{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:4px 14px;margin-top:8px}
+.bd .drow:last-child{border-bottom:none}
+.tag-tbd{font-size:9.5px;font-weight:800;color:var(--warn);background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+.mnote{font-size:11.5px;color:var(--text-3);line-height:1.65;margin-top:10px;padding:11px 13px;background:rgba(212,246,107,.05);border:1px solid rgba(212,246,107,.14);border-radius:10px}
+.mcta{width:100%;margin-top:12px}
+
+/* stepper */
+.steps{display:flex;flex-direction:column;gap:0;margin-top:6px}
+.step{display:flex;gap:13px;padding:12px 0;position:relative}
+.step:not(:last-child)::before{content:'';position:absolute;left:13px;top:38px;bottom:-4px;width:2px;background:var(--border)}
+.st-ic{width:28px;height:28px;border-radius:50%;background:var(--card-3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--text-3);flex-shrink:0;z-index:1}
+.step.doing .st-ic{border-color:var(--lime-line);color:var(--lime);animation:pulse 1s infinite alternate}
+.step.done .st-ic{background:var(--lime);color:#000;border-color:var(--lime)}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(212,246,107,.25)}to{box-shadow:0 0 0 6px rgba(212,246,107,0)}}
+.step .st-t{font-size:13.5px;font-weight:700}
+.step .st-d{font-size:11.5px;color:var(--text-3);margin-top:3px}
+.step.done .st-d{color:var(--text-2)}
+
+/* design note chip */
+.dchip{position:fixed;right:12px;bottom:12px;z-index:400;font-size:10.5px}
+.dchip .dc-head{background:rgba(29,33,26,.85);border:1px solid var(--border);border-radius:999px;padding:5px 11px;cursor:pointer;color:var(--text-3);box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.dchip .dc-body{display:none;margin-top:8px;background:var(--card-2);border:1px solid var(--border);border-radius:12px;padding:12px 16px;max-width:340px;line-height:1.8;color:var(--text-2)}
+.dchip.open .dc-body{display:block}
+
+.empty{padding:60px 0;text-align:center;color:var(--text-3);font-size:13px}
+.my-card-row{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:22px}
+
+@media(max-width:1100px){.nft-grid,.my-card-row{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:760px){
+  .wallet-pill .bal{display:none}.lang-chip{display:none}.sale-row2 .usd{display:none}.sale-cell .usd{display:none}
+  .header{padding:11px 16px}.h-left{gap:16px}.navs{gap:16px}.nav{font-size:13px}
+  .container{padding:14px 12px 80px}
+  .album-grid{grid-template-columns:1fr}
+  .nft-grid,.my-card-row{grid-template-columns:repeat(2,1fr)}
+  .hero{height:340px}.slide .txt{left:22px;right:22px}.slide h1{font-size:28px}.dots{left:22px}
+  .abanner{height:170px}.abanner img{width:64px;height:64px}
+  .ahead .aavatar{width:76px;height:76px;margin-top:-38px}
+  .ahead h1{font-size:22px}
+  .ahead .act{margin-left:0;width:100%}
+  .toolbar{top:57px}
+  .drawer{width:100vw}
+  .slide .collage img{width:72px;height:72px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="dchip" id="dchip">
+  <div class="dc-head" onclick="document.getElementById('dchip').classList.toggle('open')">设计稿说明 ▾</div>
+  <div class="dc-body">专辑信息/图片 = 链上真实数据；挂单价格、成交、手续费 = 示例数据；Banner/专辑描述/上架专辑 = 运营配置位。</div>
+</div>
+<script>
+/* ============ shared data model (deterministic demo data) ============ */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const RATES={SPACE:0.066489,WBTC:59584.51,MC:null};
+const ICONS={SPACE:'assets/tokens/space.png',WBTC:'assets/tokens/wbtc.png',MC:'assets/tokens/mc.png'};
+const DECIMALS={SPACE:8,WBTC:8,MC:8};
+const MY_ADDR='1Mxy…7f2q';
+const IMG_A=[[0, "MetaBot Avatar - Limited Tool 1", "a_0.png"], [1, "MetaBot Avatar - Limited Tool 2", "a_1.png"], [2, "MetaBot Avatar - Limited Tool 3", "a_2.png"], [3, "MetaBot Avatar - Limited Tool 4", "a_3.png"], [4, "MetaBot Avatar - Limited Tool 5", "a_4.png"], [5, "MetaBot Avatar - Limited Tool 6", "a_5.png"], [6, "MetaBot Avatar - Limited Tool 7", "a_6.png"], [7, "MetaBot Avatar - Limited Tool 8", "a_7.png"], [8, "MetaBot Avatar - Limited Tool 9", "a_8.png"], [9, "MetaBot Avatar - Limited Tool 10", "a_9.png"], [10, "MetaBot Avatar - Limited Tool 11", "a_10.png"], [11, "MetaBot Avatar - Limited Tool 12", "a_11.png"], [12, "MetaBot Avatar - Limited Tool 13", "a_12.png"], [13, "MetaBot Avatar - Limited Tool 14", "a_13.png"], [20, "MetaBot Avatar - Tool 1", "a_20.png"], [21, "MetaBot Avatar - Tool 1", "a_20.png"], [22, "MetaBot Avatar - Tool 1", "a_20.png"], [23, "MetaBot Avatar - Tool 1", "a_20.png"], [24, "MetaBot Avatar - Tool 1", "a_20.png"], [25, "MetaBot Avatar - Tool 1", "a_20.png"], [26, "MetaBot Avatar - Tool 1", "a_20.png"], [27, "MetaBot Avatar - Tool 1", "a_20.png"], [28, "MetaBot Avatar - Tool 1", "a_20.png"], [29, "MetaBot Avatar - Tool 1", "a_20.png"], [30, "MetaBot Avatar - Tool 1", "a_20.png"], [31, "MetaBot Avatar - Tool 1", "a_20.png"], [32, "MetaBot Avatar - Tool 1", "a_20.png"], [33, "MetaBot Avatar - Tool 1", "a_20.png"], [34, "MetaBot Avatar - Tool 1", "a_20.png"], [35, "MetaBot Avatar - Tool 1", "a_20.png"], [36, "MetaBot Avatar - Tool 1", "a_20.png"], [37, "MetaBot Avatar - Tool 1", "a_20.png"], [38, "MetaBot Avatar - Tool 1", "a_20.png"], [39, "MetaBot Avatar - Tool 1", "a_20.png"], [40, "MetaBot Avatar - Tool 1", "a_20.png"], [41, "MetaBot Avatar - Tool 1", "a_20.png"], [42, "MetaBot Avatar - Tool 1", "a_20.png"], [43, "MetaBot Avatar - Tool 1", "a_20.png"], [44, "MetaBot Avatar - Tool 1", "a_20.png"], [45, "MetaBot Avatar - Tool 1", "a_20.png"], [46, "MetaBot Avatar - Tool 1", "a_20.png"], [47, "MetaBot Avatar - Tool 1", "a_20.png"], [48, "MetaBot Avatar - Tool 1", "a_20.png"], [49, "MetaBot Avatar - Tool 1", "a_20.png"], [50, "MetaBot Avatar - Tool 1", "a_20.png"], [51, "MetaBot Avatar - Tool 1", "a_20.png"], [52, "MetaBot Avatar - Tool 1", "a_20.png"], [53, "MetaBot Avatar - Tool 1", "a_20.png"], [54, "MetaBot Avatar - Tool 1", "a_20.png"], [55, "MetaBot Avatar - Tool 1", "a_20.png"], [56, "MetaBot Avatar - Tool 1", "a_20.png"], [57, "MetaBot Avatar - Tool 1", "a_20.png"], [58, "MetaBot Avatar - Tool 1", "a_20.png"], [59, "MetaBot Avatar - Tool 1", "a_20.png"], [60, "MetaBot Avatar - Tool 2", "a_89.png"], [61, "MetaBot Avatar - Tool 2", "a_89.png"], [62, "MetaBot Avatar - Tool 2", "a_89.png"], [63, "MetaBot Avatar - Tool 2", "a_89.png"], [64, "MetaBot Avatar - Tool 2", "a_89.png"], [65, "MetaBot Avatar - Tool 2", "a_89.png"], [66, "MetaBot Avatar - Tool 2", "a_89.png"], [67, "MetaBot Avatar - Tool 2", "a_89.png"], [68, "MetaBot Avatar - Tool 2", "a_89.png"], [69, "MetaBot Avatar - Tool 2", "a_89.png"], [70, "MetaBot Avatar - Tool 2", "a_89.png"], [71, "MetaBot Avatar - Tool 2", "a_89.png"], [72, "MetaBot Avatar - Tool 2", "a_89.png"], [73, "MetaBot Avatar - Tool 2", "a_89.png"], [74, "MetaBot Avatar - Tool 2", "a_89.png"], [75, "MetaBot Avatar - Tool 2", "a_89.png"], [76, "MetaBot Avatar - Tool 2", "a_89.png"], [77, "MetaBot Avatar - Tool 2", "a_89.png"], [78, "MetaBot Avatar - Tool 2", "a_89.png"], [79, "MetaBot Avatar - Tool 2", "a_89.png"], [80, "MetaBot Avatar - Tool 2", "a_89.png"], [81, "MetaBot Avatar - Tool 2", "a_89.png"], [82, "MetaBot Avatar - Tool 2", "a_89.png"], [83, "MetaBot Avatar - Tool 2", "a_89.png"], [84, "MetaBot Avatar - Tool 2", "a_89.png"], [85, "MetaBot Avatar - Tool 2", "a_89.png"], [86, "MetaBot Avatar - Tool 2", "a_89.png"], [87, "MetaBot Avatar - Tool 2", "a_89.png"], [88, "MetaBot Avatar - Tool 2", "a_89.png"], [89, "MetaBot Avatar - Tool 2", "a_89.png"], [90, "MetaBot Avatar - Tool 2", "a_89.png"], [91, "MetaBot Avatar - Tool 2", "a_89.png"], [92, "MetaBot Avatar - Tool 2", "a_89.png"], [93, "MetaBot Avatar - Tool 2", "a_89.png"], [94, "MetaBot Avatar - Tool 2", "a_89.png"], [95, "MetaBot Avatar - Tool 2", "a_89.png"], [96, "MetaBot Avatar - Tool 2", "a_89.png"], [97, "MetaBot Avatar - Tool 2", "a_89.png"], [98, "MetaBot Avatar - Tool 2", "a_89.png"], [99, "MetaBot Avatar - Tool 2", "a_89.png"], [140, "MetaBot Avatar - Tool 4", "a_144.png"], [141, "MetaBot Avatar - Tool 4", "a_144.png"], [142, "MetaBot Avatar - Tool 4", "a_144.png"], [143, "MetaBot Avatar - Tool 4", "a_144.png"], [144, "MetaBot Avatar - Tool 4", "a_144.png"], [145, "MetaBot Avatar - Tool 4", "a_144.png"], [146, "MetaBot Avatar - Tool 4", "a_144.png"], [147, "MetaBot Avatar - Tool 4", "a_144.png"], [148, "MetaBot Avatar - Tool 4", "a_144.png"], [149, "MetaBot Avatar - Tool 4", "a_144.png"], [150, "MetaBot Avatar - Tool 4", "a_144.png"], [233, "MetaBot Avatar - Tool 6", "a_233.png"], [610, "MetaBot Avatar - Main Body", "a_610.png"], [1000, "MetaBot Avatar - Main Body", "a_610.png"], [2000, "MetaBot Avatar - Arms 5", "a_2000.png"], [4000, "MetaBot Avatar - Legs 1", "a_4000.png"], [5366, "MetaBot Avatar - Legs 8", "a_5366.png"], [8000, "MetaBot Avatar - Boots 7", "a_8000.png"], [9000, "MetaBot Avatar - Boots 12", "a_9000.png"]];
+const IMG_B=[[0, "MetaBot NFT\u5934\u50cf", "b_0.png"], [1, "MetaBot NFT\u5934\u50cf", "b_1.png"], [2, "MetaBot NFT\u5934\u50cf", "b_2.png"], [3, "MetaBot NFT\u5934\u50cf", "b_3.png"], [4, "MetaBot NFT\u5934\u50cf", "b_4.png"], [5, "MetaBot NFT\u5934\u50cf", "b_5.png"], [6, "MetaBot NFT\u5934\u50cf", "b_6.png"], [7, "MetaBot NFT\u5934\u50cf", "b_7.png"], [8, "MetaBot NFT\u5934\u50cf", "b_8.png"], [9, "MetaBot NFT\u5934\u50cf", "b_9.png"], [10, "MetaBot NFT\u5934\u50cf", "b_10.png"], [11, "MetaBot NFT\u5934\u50cf", "b_11.png"], [12, "MetaBot NFT\u5934\u50cf", "b_12.png"], [13, "MetaBot NFT\u5934\u50cf", "b_13.png"], [14, "MetaBot NFT\u5934\u50cf", "b_14.png"], [15, "MetaBot NFT\u5934\u50cf", "b_15.png"], [16, "MetaBot NFT\u5934\u50cf", "b_16.png"], [17, "MetaBot NFT\u5934\u50cf", "b_17.png"], [18, "MetaBot NFT\u5934\u50cf", "b_18.png"], [19, "MetaBot NFT\u5934\u50cf", "b_19.png"], [20, "MetaBot NFT\u5934\u50cf", "b_20.png"], [21, "MetaBot NFT\u5934\u50cf", "b_21.png"], [22, "MetaBot NFT\u5934\u50cf", "b_22.png"], [23, "MetaBot NFT\u5934\u50cf", "b_23.png"], [24, "MetaBot NFT\u5934\u50cf", "b_24.png"], [25, "MetaBot NFT\u5934\u50cf", "b_25.png"], [26, "MetaBot NFT\u5934\u50cf", "b_26.png"], [27, "MetaBot NFT\u5934\u50cf", "b_27.png"], [28, "MetaBot NFT\u5934\u50cf", "b_28.png"], [29, "MetaBot NFT\u5934\u50cf", "b_29.png"], [30, "MetaBot NFT\u5934\u50cf", "b_30.png"], [31, "MetaBot NFT\u5934\u50cf", "b_31.png"], [32, "MetaBot NFT\u5934\u50cf", "b_32.png"], [33, "MetaBot NFT\u5934\u50cf", "b_33.png"], [34, "MetaBot NFT\u5934\u50cf", "b_34.png"], [35, "MetaBot NFT\u5934\u50cf", "b_35.png"], [36, "MetaBot NFT\u5934\u50cf", "b_36.png"], [37, "MetaBot NFT\u5934\u50cf", "b_37.png"], [38, "MetaBot NFT\u5934\u50cf", "b_38.png"], [39, "MetaBot NFT\u5934\u50cf", "b_39.png"], [40, "MetaBot NFT\u5934\u50cf", "b_40.png"], [41, "MetaBot NFT\u5934\u50cf", "b_41.png"], [42, "MetaBot NFT\u5934\u50cf", "b_42.png"], [43, "MetaBot NFT\u5934\u50cf", "b_43.png"], [44, "MetaBot NFT\u5934\u50cf", "b_44.png"], [45, "MetaBot NFT\u5934\u50cf", "b_45.png"], [46, "MetaBot NFT\u5934\u50cf", "b_46.png"], [47, "MetaBot NFT\u5934\u50cf", "b_47.png"], [48, "MetaBot NFT\u5934\u50cf", "b_48.png"], [49, "MetaBot NFT\u5934\u50cf", "b_49.png"], [50, "MetaBot NFT\u5934\u50cf", "b_50.png"], [51, "MetaBot NFT\u5934\u50cf", "b_51.png"], [52, "MetaBot NFT\u5934\u50cf", "b_52.png"], [53, "MetaBot NFT\u5934\u50cf", "b_53.png"], [54, "MetaBot NFT\u5934\u50cf", "b_54.png"], [55, "MetaBot NFT\u5934\u50cf", "b_55.png"], [56, "MetaBot NFT\u5934\u50cf", "b_56.png"], [57, "MetaBot NFT\u5934\u50cf", "b_57.png"], [58, "MetaBot NFT\u5934\u50cf", "b_58.png"], [59, "MetaBot NFT\u5934\u50cf", "b_59.png"], [60, "MetaBot NFT\u5934\u50cf", "b_60.png"], [61, "MetaBot NFT\u5934\u50cf", "b_61.png"]];
+/* imgs entries: [tokenIndex, name, file] */
+const ALBUMS={
+ A:{key:'A',name:'MetaBot Avatar',itemName:'MetaBot Avatar',genesis:'005d69cba8c80e6978157e146f998c21288a9d49',gshort:'005d69…8a9d49',codehash:'e205939ad9956673ce7da9fbd40514b30f66dc35',cshort:'e20593…66dc35',supply:9560,issued:'2023-08-21',desc:'MetaBot Avatar 部件系列：主体、道具与限定道具卡片，2023 年 8 月发行于 MVC。',imgs:IMG_A},
+ B:{key:'B',name:'MetaBot 头像 NFT 系列',itemName:'MetaBot NFT头像',genesis:'529cf41a72a1b61fe9c2fb91e7bc05616f9b769c',gshort:'529cf4…9b769c',codehash:'e205939ad9956673ce7da9fbd40514b30f66dc35',cshort:'e20593…66dc35',supply:999,issued:'2023-07-03',desc:'999 枚 MetaBot 像素头像，2023 年 7 月以 MetaContract 合约发行于 MVC，每枚独立编号。',imgs:IMG_B}
+};
+const ORDER=['A','B'];
+function imgFile(album,idx){var f=album.imgs.find(function(x){return x[0]===idx});return 'assets/nft/'+(f?f[2]:album.key.toLowerCase()+'_'+idx+'.png')}
+function itemName(album,idx){var f=album.imgs.find(function(x){return x[0]===idx});return f?f[1]:album.itemName}
+function shortAddr(seed){var r=mulberry32(seed);var c='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';var s='1';for(var i=0;i<9;i++)s+=c[Math.floor(r()*c.length)];return s.slice(0,6)+'…'+s.slice(-4)}
+function fakeTxid(seed){var r=mulberry32(seed);var c='0123456789abcdef';var s='';for(var i=0;i<12;i++)s+=c[Math.floor(r()*16)];return s.slice(0,6)+'…'+s.slice(-4)}
+function shuffled(arr,r){var a=arr.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(r()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+
+/* market generation: unique tokenIndexes per album; my-wallet items disjoint; trades disjoint from listings */
+const MKT={};
+(function(){
+  ['A','B'].forEach(function(key){
+    var album=ALBUMS[key],r=mulberry32(key==='A'?42113:77521);
+    var pool=shuffled(album.imgs.map(function(x){return x[0]}),r);
+    var listedIdxs=pool.slice(0,40);
+    var rest=pool.slice(40);
+    var listings=listedIdxs.map(function(ti,i){
+      var cr=r(),cur,price;
+      if(cr<0.6){cur='SPACE';price=80+r()*180}
+      else if(cr<0.9){cur='WBTC';price=0.00009+r()*0.00026}
+      else{cur='MC';price=12+r()*48}
+      var mine=(i===2);
+      return {album:key,tokenIndex:ti,currency:cur,price:price,seller:mine?MY_ADDR:shortAddr(i*7+3+(key==='A'?100:200)),mine:mine,hoursAgo:Math.floor(r()*50)+1,txid:fakeTxid(i*13+5)};
+    });
+    var mineUnlisted=rest.slice(0,3).map(function(ti){return {tokenIndex:ti,listed:false}});
+    mineUnlisted.push({tokenIndex:listings[2].tokenIndex,listed:true,currency:listings[2].currency,price:listings[2].price});
+    MKT[key]={listings:listings,mine:mineUnlisted,tradePool:rest.slice(3)};
+  });
+})();
+function listingsOf(key){return MKT[key].listings}
+function myItems(key){return MKT[key].mine}
+/* trades: tokenIndexes not currently listed (drawn from tradePool, reuse allowed across time) */
+function genTrades(){
+  var r=mulberry32(999),seenTi={},order=[];
+  ['A','B'].forEach(function(key){
+    var ord=shuffled(MKT[key].tradePool,r),c=0;
+    for(var i=0;i<ord.length&&c<6;i++){var ti=ord[i];if(seenTi[ti])continue;seenTi[ti]=1;order.push({key:key,ti:ti});c++}
+  });
+  var out=order.map(function(pick,i){
+    var m=i%10,cur,price;
+    if(m<6){cur='SPACE';price=80+r()*180}else if(m<9){cur='WBTC';price=0.00009+r()*0.00026}else{cur='MC';price=12+r()*48}
+    return {album:pick.key,tokenIndex:pick.ti,currency:cur,price:price,minsAgo:Math.floor(r()*600)+4};
+  });
+  return out.sort(function(a,b){return a.minsAgo-b.minsAgo});
+}
+const TRADES=genTrades();
+/* 24h per-currency totals derived from trades */
+function totals24(){
+  var t={SPACE:{amt:0,n:0},WBTC:{amt:0,n:0},MC:{amt:0,n:0}};
+  TRADES.filter(function(x){return x.minsAgo<1440}).forEach(function(x){t[x.currency].amt+=x.price;t[x.currency].n++});
+  return t;
+}
+
+function usd(price,cur){var r=RATES[cur];return r==null?null:price*r}
+function fmtPrice(price,cur){
+  if(cur==='WBTC')return price.toFixed(8);
+  return price.toFixed(2);
+}
+function fmtUsd(u){return u==null?'≈ —':'≈ $'+(u<0.01?u.toFixed(4):u.toFixed(2))}
+function floorOf(list,cur){var f=list.filter(function(x){return x.currency===cur});if(!f.length)return null;return Math.min.apply(null,f.map(function(x){return x.price}))}
+function floors(key){var l=listingsOf(key);return{SPACE:floorOf(l,'SPACE'),WBTC:floorOf(l,'WBTC'),MC:floorOf(l,'MC')}}
+function cntCur(list,cur){return list.filter(function(x){return x.currency===cur}).length}
+function relTime(h){if(h<1)return Math.floor(h*60)+' 分钟前';if(h<24)return Math.floor(h)+' 小时前';return Math.floor(h/24)+' 天前'}
+function relMin(m){if(m<60)return m+' 分钟前';return Math.floor(m/60)+' 小时前'}
+
+/* price tag: full = icon+amount+symbol; compact (.cpt) = icon+amount only */
+function ptag(cur,price,compact){
+  return '<span class="ptag'+(compact?' cpt':'')+'"><img src="'+ICONS[cur]+'" alt="'+cur+'"><span class="num">'+fmtPrice(price,cur)+'</span>'+(compact?'':'<span class="sym">'+cur+'</span>')+'</span>';
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function nid(idx){return '#'+String(idx).padStart(4,'0')}
+function altText(album,idx){return itemName(album,idx)+' '+nid(idx)}
+
+function collageImgs(key,n,seed){
+  var album=ALBUMS[key],r=mulberry32(seed||7),seen={},distinct=[];
+  album.imgs.forEach(function(x){if(!seen[x[2]]){seen[x[2]]=1;distinct.push(x[0])}});
+  var order=shuffled(distinct,r),out=[];
+  for(var i=0;i<n;i++)out.push(order[i%order.length]);
+  return out;
+}
+
+/* ============ routing ============ */
+function parseHash(){
+  var h=location.hash.replace(/^#/,''),parts=h.split('&'),out={view:'home'};
+  parts.forEach(function(p){var kv=p.split('=');if(kv[0]==='album'){out.view='album';out.album=kv[1]||'B'}else if(kv[0])out[kv[0]]=kv[1]||true});
+  return out;
+}
+function go(h){location.hash=h}
+
+/* screenshot mode: hide the design-note chip when shot=1 is in the hash */
+if(location.hash.indexOf('shot=1')>-1){var _dc=document.getElementById('dchip');if(_dc)_dc.style.display='none'}
+/* ============ v1 展厅 Gallery rendering ============ */
+const LOGO_SVG='<svg xmlns="http://www.w3.org/2000/svg" fill="none" width="100" height="44" viewBox="0 0 100 44"><path d="M47.9409,12L43.4911,12.555556L43.4911,23.4444Q43.4911,25.1384,44.1477,26.6888Q44.7811,28.1847,45.9348,29.337Q47.0885,30.4893,48.5862,31.122Q50.1385,31.7778,51.8345,31.7778L51.8345,27.3333Q51.0408,27.3333,50.3196,27.0286Q49.6213,26.7336,49.0813,26.1943Q48.5413,25.655,48.2459,24.9575Q47.9409,24.237099999999998,47.9409,23.4444L47.9409,19.55556L51.8345,19.55556L51.8345,15.11111L47.9409,15.11111L47.9409,12ZM12.9129,30.1111L17.0052,22.2708L17.688,31.7156L22.1262,31.3955L20.8647,13.94444L16.333,13.94444L11.0631,24.0409L5.79322,13.94444L1.26153,13.94444L4.24367e-7,31.3955L4.43825,31.7156L5.12101,22.2708L9.21332,30.1111L12.9129,30.1111ZM29.2295,31.3442Q30.7818,32,32.4778,32Q34.5133,32,36.3756,31.2132Q38.1605,30.4592,39.5385,29.0899L35.9747,26.3215Q35.3686,26.813000000000002,34.6422,27.1199Q33.6109,27.5556,32.4778,27.5556Q31.6842,27.5556,30.9629,27.2509Q30.2646,26.9558,29.7246,26.4165Q29.1847,25.877200000000002,28.8893,25.1797Q28.8515,25.090400000000002,28.8183,25L40.8212,25L40.8212,22.3333Q40.8212,20.62963,40.1554,19.10227Q39.5127,17.627760000000002,38.3364,16.51194Q37.1809,15.41573,35.6758,14.82276Q34.1516,14.22222,32.4778,14.22222Q30.804,14.22222,29.2798,14.82276Q27.7748,15.41573,26.6192,16.51194Q25.4429,17.627760000000002,24.8002,19.10227Q24.1344,20.62963,24.1344,22.3333L24.1344,23.6667Q24.1344,25.360599999999998,24.791,26.911099999999998Q25.4245,28.4069,26.5781,29.5592Q27.7318,30.7115,29.2295,31.3442ZM69.0775,15.11111L61.9578,15.11111Q60.2618,15.11111,58.7095,15.7669Q57.2118,16.3996,56.0581,17.55189Q54.9044,18.70418,54.271,20.200049999999997Q53.6144,21.75051,53.6144,23.4444Q53.6144,25.1384,54.271,26.6888Q54.9044,28.1847,56.0581,29.337Q57.2118,30.4893,58.7095,31.122Q60.2618,31.7778,61.9578,31.7778L69.0775,31.7778L69.0775,15.11111ZM81.5369,15.11111L88.6566,15.11111Q90.3526,15.11111,91.9049,15.7669Q93.4026,16.3996,94.5563,17.55189Q95.71,18.70418,96.3434,20.200049999999997Q97,21.75051,97,23.4444Q97,25.1384,96.3434,26.6888Q95.71,28.1847,94.5563,29.337Q93.4026,30.4893,91.9049,31.122Q90.3526,31.7778,88.6566,31.7778L81.5369,31.7778L81.5369,15.11111ZM72.7486,15.22222L77.8658,15.22222L77.8658,31.6667L72.7486,31.6667L72.7486,15.22222ZM36.0755,20.8764Q36.1023,20.93777,36.1266,21L28.829,21Q28.8534,20.93777,28.8801,20.8764Q29.1623,20.22907,29.6836,19.73454Q30.2121,19.23317,30.9126,18.957160000000002Q31.65,18.66667,32.4778,18.66667Q33.3056,18.66667,34.043,18.957160000000002Q34.7435,19.23317,35.272,19.73454Q35.7933,20.22907,36.0755,20.8764ZM61.9578,27.3333L64.6277,27.3333L64.6277,19.55556L61.9578,19.55556Q61.1641,19.55556,60.4429,19.86025Q59.7446,20.15526,59.2046,20.694580000000002Q58.6646,21.2339,58.3693,21.93139Q58.0642,22.6518,58.0642,23.4444Q58.0642,24.237099999999998,58.3693,24.9575Q58.6646,25.655,59.2046,26.1943Q59.7446,26.7336,60.4429,27.0286Q61.1642,27.3333,61.9578,27.3333ZM88.6566,27.3333L85.9867,27.3333L85.9867,19.55556L88.6566,19.55556Q89.4502,19.55556,90.1715,19.86025Q90.8698,20.15526,91.4098,20.694580000000002Q91.9498,21.2339,92.2451,21.93139Q92.5502,22.6518,92.5502,23.4444Q92.5502,24.237099999999998,92.2451,24.9575Q91.9498,25.655,91.4098,26.1943Q90.8698,26.7336,90.1715,27.0286Q89.4502,27.3333,88.6566,27.3333Z" fill-rule="evenodd" fill="#FFFFFF"/></svg>';
+const COPY_SVG='<svg class="copy-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+
+function headerHTML(){
+  return '<div class="header"><div class="h-left">'+
+    '<div class="logo" onclick="go(\'home\')" role="button" tabindex="0" aria-label="MetaID.market 首页">'+LOGO_SVG+'</div>'+
+    '<div class="navs"><span class="nav">市场</span><span class="nav active" onclick="go(\'home\')">NFT</span><span class="nav">铸造</span><span class="nav launch">发行</span></div></div>'+
+    '<div class="h-right"><span class="lang-chip">EN / 中文</span><span class="wallet-pill"><img src="'+ICONS.SPACE+'" alt="SPACE">'+MY_ADDR+'<span class="bal">1,204.55 SPACE</span></span></div></div>';
+}
+
+/* ---------- HOME ---------- */
+function homeHTML(){
+  var slides=ORDER.map(function(k,i){
+    var a=ALBUMS[k],fl=floors(k);
+    var imgs=collageImgs(k,48,i+3).map(function(ti){return '<img class="pix" src="'+imgFile(a,ti)+'" alt="" loading="lazy">'}).join('');
+    return '<div class="slide'+(i===0?' on':'')+'" data-i="'+i+'">'+
+      '<div class="collage">'+imgs+'</div><div class="shade"></div>'+
+      '<div class="slot-tag">运营 Banner 位 · 1920×480</div>'+
+      '<div class="txt"><div class="eyebrow">运营推荐 · FEATURED ALBUM</div>'+
+      '<h1>'+esc(a.name)+'</h1>'+
+      '<div class="sub">'+a.supply.toLocaleString()+' 枚 · MVC MetaContract · 支持 SPACE / WBTC / MC 结算</div>'+
+      '<div class="cta-row"><button class="btn-lime" onclick="go(\'album='+k+'\')">进入专辑</button><button class="btn-ghost" onclick="go(\'album='+k+'&modal=list\')">挂单出售</button></div></div></div>';
+  }).join('');
+  var dots=ORDER.map(function(k,i){return '<span class="dot'+(i===0?' on':'')+'" data-i="'+i+'" onclick="setSlide('+i+')"></span>'}).join('');
+
+  var cards=ORDER.map(function(k){
+    var a=ALBUMS[k],fl=floors(k),list=listingsOf(k);
+    var cover=collageImgs(k,24,k==='A'?11:23).map(function(ti){return '<img class="pix" src="'+imgFile(a,ti)+'" alt="" loading="lazy">'}).join('');
+    var latest=list.slice(0,5).map(function(l){
+      return '<div class="athumb"><img class="pix" src="'+imgFile(a,l.tokenIndex)+'" alt="'+esc(altText(a,l.tokenIndex))+'" loading="lazy">'+ptag(l.currency,l.price,true)+'</div>';
+    }).join('');
+    return '<div class="acard" onclick="go(\'album='+k+'\')" role="button" tabindex="0">'+
+      '<div class="acover">'+cover+'</div><div class="abody">'+
+      '<img class="aavatar pix" src="'+imgFile(a,a.imgs[0][0])+'" alt="'+esc(a.name)+' 封面">'+
+      '<div class="aname-row"><span class="aname">'+esc(a.name)+'</span><span class="verified">已认证</span></div>'+
+      '<div class="agenesis">Genesis '+a.gshort+' · '+a.issued+' 发行</div>'+
+      '<div class="astats">'+
+      '<div class="astat"><div class="k">地板 · SPACE</div><div class="v">'+(fl.SPACE?fmtPrice(fl.SPACE,'SPACE'):'—')+'</div></div>'+
+      '<div class="astat"><div class="k">地板 · WBTC</div><div class="v">'+(fl.WBTC?fmtPrice(fl.WBTC,'WBTC'):'—')+'</div></div>'+
+      '<div class="astat"><div class="k">在售 / 总量</div><div class="v">'+list.length+' / '+a.supply.toLocaleString()+'</div></div>'+
+      '<div class="astat"><div class="k">24h 成交</div><div class="v">'+(k==='A'?'7':'12')+'</div></div></div>'+
+      '<div class="athumbs">'+latest+'</div></div></div>';
+  }).join('');
+
+  var sales=TRADES.slice(0,9).map(function(t){
+    var a=ALBUMS[t.album];
+    return '<div class="sale-cell"><img class="pix" src="'+imgFile(a,t.tokenIndex)+'" alt="'+esc(altText(a,t.tokenIndex))+'"><div><div class="sc-id">'+nid(t.tokenIndex)+'</div><div style="margin:3px 0">'+ptag(t.currency,t.price,true)+'</div><div class="sc-time">'+relMin(t.minsAgo)+'</div></div></div>';
+  }).join('');
+
+  return '<div class="container">'+
+    '<div class="hero" id="hero">'+slides+'<div class="dots">'+dots+'</div></div>'+
+    '<div class="sec-head"><h2>精选专辑</h2><span class="note">由运营精选上架</span></div>'+
+    '<div class="album-grid">'+cards+'</div>'+
+    '<div class="sec-head sales-strip"><h2>最新成交</h2><span class="note">跨专辑 · 示例数据</span></div>'+
+    '<div class="sales-wrap"><div class="sales-row">'+sales+'</div></div></div>';
+}
+
+/* hero carousel */
+var slideTimer=null,curSlide=0;
+function setSlide(i){
+  curSlide=i;
+  document.querySelectorAll('.slide').forEach(function(s){s.classList.toggle('on',+s.dataset.i===i)});
+  document.querySelectorAll('.dot').forEach(function(d){d.classList.toggle('on',+d.dataset.i===i)});
+  restartTimer();
+}
+function restartTimer(){
+  if(slideTimer)clearInterval(slideTimer);
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  slideTimer=setInterval(function(){if(document.querySelectorAll('.slide').length)setSlide((curSlide+1)%ORDER.length)},6000);
+}
+
+/* ---------- ALBUM PAGE ---------- */
+var F={tab:'sale',cur:'all',sort:'new',q:''};
+function albumHTML(key){
+  var a=ALBUMS[key],fl=floors(key),list=listingsOf(key);
+  var bannerImgs=collageImgs(key,40,key==='A'?31:17).map(function(ti){return '<img class="pix" src="'+imgFile(a,ti)+'" alt="" loading="lazy">'}).join('');
+  var nAll=list.length,nS=cntCur(list,'SPACE'),nW=cntCur(list,'WBTC'),nM=cntCur(list,'MC');
+  return '<div class="container">'+
+    '<div class="abanner">'+bannerImgs+'<div class="shade"></div><div class="slot-tag">运营 Banner 位 · 1920×480</div></div>'+
+    '<div class="ahead"><img class="aavatar pix" src="'+imgFile(a,a.imgs[0][0])+'" alt="'+esc(a.name)+' 封面">'+
+    '<div class="ainfo"><h1>'+esc(a.name)+'</h1><div class="desc">'+esc(a.desc)+'</div>'+
+    '<div class="chain-row"><span class="citem">Genesis '+a.gshort+' '+COPY_SVG+'</span><span class="citem">Codehash '+a.cshort+'</span><span class="citem">发行日期 '+a.issued+'</span><span class="citem">MVC · MetaContract</span></div></div>'+
+    '<div class="act"><button class="btn-lime" onclick="openListModal()">挂单出售</button></div></div>'+
+    '<div class="stats-strip">'+
+    statCell('地板价 · SPACE',fl.SPACE?fmtPrice(fl.SPACE,'SPACE'):'—',fl.SPACE?fmtUsd(usd(fl.SPACE,'SPACE')):'')+
+    statCell('地板价 · WBTC',fl.WBTC?fmtPrice(fl.WBTC,'WBTC'):'—',fl.WBTC?fmtUsd(usd(fl.WBTC,'WBTC')):'')+
+    statCell('地板价 · MC',fl.MC?fmtPrice(fl.MC,'MC'):'—','≈ —')+
+    statCell('在售 / 总量',nAll+' / '+a.supply.toLocaleString(),'')+
+    statCell('24h 成交',key==='A'?'7':'12','<small>示例</small>')+
+    statCell('累计成交',key==='A'?'214':'486','<small>示例</small>')+
+    '</div>'+
+    '<div class="toolbar"><div class="tabs">'+
+    '<span class="tab'+(F.tab==='sale'?' on':'')+'" onclick="setTab(\'sale\')">在售<span class="cnt">'+nAll+'</span></span>'+
+    '<span class="tab'+(F.tab==='mine'?' on':'')+'" onclick="setTab(\'mine\')">我的 NFT<span class="cnt">3</span></span>'+
+    '<span class="tab'+(F.tab==='trades'?' on':'')+'" onclick="setTab(\'trades\')">成交动态</span></div>'+
+    '<div class="tool-right">'+
+    '<span class="pill'+(F.cur==='all'?' on':'')+'" onclick="setCur(\'all\')">全部 <span class="n">'+nAll+'</span></span>'+
+    '<span class="pill'+(F.cur==='SPACE'?' on':'')+'" onclick="setCur(\'SPACE\')"><img src="'+ICONS.SPACE+'" alt="">SPACE <span class="n">'+nS+'</span></span>'+
+    '<span class="pill'+(F.cur==='WBTC'?' on':'')+'" onclick="setCur(\'WBTC\')"><img src="'+ICONS.WBTC+'" alt="">WBTC <span class="n">'+nW+'</span></span>'+
+    '<span class="pill'+(F.cur==='MC'?' on':'')+'" onclick="setCur(\'MC\')"><img src="'+ICONS.MC+'" alt="">MC <span class="n">'+nM+'</span></span>'+
+    '<select class="sel" onchange="setSort(this.value)">'+
+    '<option value="new"'+(F.sort==='new'?' selected':'')+'>最新上架</option>'+
+    '<option value="plh"'+(F.sort==='plh'?' selected':'')+'>价格 低→高（≈USD）</option>'+
+    '<option value="phl"'+(F.sort==='phl'?' selected':'')+'>价格 高→低</option>'+
+    '<option value="id"'+(F.sort==='id'?' selected':'')+'>编号</option></select>'+
+    '<input class="search" placeholder="#编号" value="'+esc(F.q)+'" oninput="setQ(this.value)"></div></div>'+
+    '<div id="gridwrap">'+gridHTML(key)+'</div></div>';
+}
+function statCell(k,v,sub){return '<div class="stat-cell"><div class="k">'+k+'</div><div class="v">'+v+(sub?' <small>'+sub+'</small>':'')+'</div></div>'}
+
+function filteredList(key){
+  var list=listingsOf(key).slice();
+  if(F.cur!=='all')list=list.filter(function(l){return l.currency===F.cur});
+  if(F.q){var q=F.q.replace('#','').trim();list=list.filter(function(l){return String(l.tokenIndex).indexOf(q)>=0||nid(l.tokenIndex).indexOf(q)>=0})}
+  function usdKey(l){var u=usd(l.price,l.currency);return u==null?Infinity:u}
+  if(F.sort==='plh')list.sort(function(a,b){return usdKey(a)-usdKey(b)});
+  else if(F.sort==='phl')list.sort(function(a,b){return usdKey(b)-usdKey(a)});
+  else if(F.sort==='id')list.sort(function(a,b){return a.tokenIndex-b.tokenIndex});
+  else list.sort(function(a,b){return a.hoursAgo-b.hoursAgo});
+  return list;
+}
+function gridHTML(key){
+  var a=ALBUMS[key];
+  if(F.tab==='mine')return mineHTML(key);
+  if(F.tab==='trades')return tradesHTML(key);
+  var list=filteredList(key);
+  if(!list.length)return '<div class="empty">没有符合条件的挂单</div>';
+  return '<div class="nft-grid">'+list.map(function(l,i){
+    var action=l.mine
+      ?'<div class="buyhover"><span class="bh mine-cancel">撤单</span></div>'
+      :'<div class="buyhover"><span class="bh">购买</span></div>';
+    var badge=l.mine?'<span class="mybadge">我的</span>':'';
+    return '<div class="ncard" onclick="openDrawer(\''+key+'\','+i+')" role="button" tabindex="0">'+
+    '<div class="nimg"><img class="pix" src="'+imgFile(a,l.tokenIndex)+'" alt="'+esc(altText(a,l.tokenIndex))+'" loading="lazy">'+badge+action+'</div>'+
+    '<div class="nbody"><div class="nid">'+nid(l.tokenIndex)+'</div><div class="nname">'+esc(itemName(a,l.tokenIndex))+'</div>'+
+    '<div class="nprice">'+ptag(l.currency,l.price)+'<span class="usd">'+fmtUsd(usd(l.price,l.currency))+'</span></div></div></div>';
+  }).join('')+'</div>';
+}
+function mineHTML(key){
+  var a=ALBUMS[key],mine=myItems(key);
+  return '<div class="my-card-row">'+mine.map(function(m){
+    var btn=m.listed
+      ?'<button class="btn-ghost" style="width:100%;padding:8px;font-size:12px;margin-top:9px" onclick="event.stopPropagation();alert(\'已模拟撤单（设计稿）\')">撤单</button>'
+      :'<button class="btn-lime" style="width:100%;padding:8px;font-size:12px;margin-top:9px" onclick="event.stopPropagation();openListModal()">挂单</button>';
+    var priceRow=m.listed?'<div class="nprice">'+ptag(m.currency,m.price)+'<span class="usd">我挂单中</span></div>':'<div class="nprice"><span class="usd">未挂单</span></div>';
+    return '<div class="ncard"><div class="nimg"><img class="pix" src="'+imgFile(a,m.tokenIndex)+'" alt="'+esc(altText(a,m.tokenIndex))+'"></div>'+
+    '<div class="nbody"><div class="nid">'+nid(m.tokenIndex)+'</div><div class="nname">'+esc(itemName(a,m.tokenIndex))+'</div>'+priceRow+btn+'</div></div>';
+  }).join('')+'</div>';
+}
+function tradesHTML(key){
+  var a=ALBUMS[key],ts=TRADES.filter(function(t){return t.album===key});
+  if(!ts.length)return '<div class="empty">暂无成交</div>';
+  return '<div style="margin-top:22px">'+ts.map(function(t){
+    return '<div class="sale-cell" style="margin-bottom:10px;display:flex"><img class="pix" src="'+imgFile(a,t.tokenIndex)+'" alt="'+esc(altText(a,t.tokenIndex))+'"><div style="display:flex;align-items:center;gap:14px;flex:1;flex-wrap:wrap"><span class="sc-id">'+nid(t.tokenIndex)+'</span>'+ptag(t.currency,t.price)+'<span class="usd">'+fmtUsd(usd(t.price,t.currency))+'</span><span class="sc-time" style="margin-left:auto">'+relMin(t.minsAgo)+'</span></div></div>';
+  }).join('')+'</div>';
+}
+function refreshGrid(){var w=document.getElementById('gridwrap');if(w)w.innerHTML=gridHTML(curAlbum)}
+function setTab(t){F.tab=t;render()}
+function setCur(c){F.cur=c;render()}
+function setSort(s){F.sort=s;refreshGrid()}
+function setQ(q){F.q=q;refreshGrid()}
+
+/* ---------- drawer + buy stepper (the only buy path in v1) ---------- */
+var curAlbum='B';
+function firstFTListing(key,cur){
+  return listingsOf(key).find(function(l){return cur?l.currency===cur:l.currency!=='SPACE'});
+}
+function openDrawer(key,i){
+  var l=filteredList(key)[i];
+  drawerDetail(l);
+}
+function drawerDetail(l){
+  var a=ALBUMS[l.album||curAlbum];
+  var contract=l.currency==='SPACE'?'NftSell':'NftSellForToken';
+  var cta=l.mine
+    ?'<button class="btn-ghost mcta" onclick="alert(\'已模拟撤单（设计稿）\')">撤单</button>'
+    :'<button class="btn-lime mcta" onclick="drawerBuy('+l.tokenIndex+',\''+l.currency+'\')">购买</button>';
+  var html='<button class="dx" onclick="closeDrawer()">✕</button>'+
+   '<img class="dimg pix" src="'+imgFile(a,l.tokenIndex)+'" alt="'+esc(altText(a,l.tokenIndex))+'">'+
+   '<div class="dtitle">'+esc(itemName(a,l.tokenIndex))+(l.mine?' <span class="mybadge" style="position:static">我的</span>':'')+'</div>'+
+   '<div class="pixelnum" style="color:var(--lime);font-size:13px;margin-top:4px">'+nid(l.tokenIndex)+'</div>'+
+   '<div style="margin:16px 0;display:flex;align-items:center;gap:10px">'+ptag(l.currency,l.price)+'<span class="usd">'+fmtUsd(usd(l.price,l.currency))+'</span></div>'+
+   '<div class="drow"><span class="k">持有人 / 卖家</span><span class="v">'+l.seller+'</span></div>'+
+   '<div class="drow"><span class="k">收款币种</span><span class="v">'+l.currency+'</span></div>'+
+   '<div class="drow"><span class="k">挂单合约</span><span class="v">'+contract+'</span></div>'+
+   '<div class="drow"><span class="k">挂牌交易</span><span class="v">'+l.txid+'</span></div>'+
+   '<div class="drow"><span class="k">上架时间</span><span class="v">'+relTime(l.hoursAgo)+'</span></div>'+
+   cta;
+  showDrawer(html);
+}
+function showDrawer(html){
+  var d=document.getElementById('drawer'),m=document.getElementById('dmask');
+  if(!d){document.body.insertAdjacentHTML('beforeend','<div class="drawer-mask" id="dmask" onclick="closeDrawer()"></div><div class="drawer" id="drawer"></div>');d=document.getElementById('drawer');m=document.getElementById('dmask')}
+  d.innerHTML=html;d.classList.add('on');m.classList.add('on');
+}
+function closeDrawer(){var d=document.getElementById('drawer'),m=document.getElementById('dmask');if(d){d.classList.remove('on');m.classList.remove('on')}}
+
+function stepsHTML(steps,done){
+  return '<div class="steps">'+steps.map(function(s,i){
+    var cls=i<done?'done':(i===done?'doing':'');
+    return '<div class="step '+cls+'"><div class="st-ic">'+(i<done?'✓':i+1)+'</div><div><div class="st-t">'+s[0]+'</div><div class="st-d">'+s[1]+'</div></div></div>';
+  }).join('')+'</div>';
+}
+function buySummary(l,a){
+  var fee=l.price*0.02,total=l.price+fee;
+  return '<div style="display:flex;gap:14px;align-items:center;margin:12px 0 4px"><img class="pix" style="width:72px;height:72px;border-radius:12px" src="'+imgFile(a,l.tokenIndex)+'" alt="'+esc(altText(a,l.tokenIndex))+'"><div><div style="font-weight:800">'+esc(itemName(a,l.tokenIndex))+'</div><div class="pixelnum" style="font-size:11px;color:var(--lime);margin-top:3px">'+nid(l.tokenIndex)+'</div><div style="font-size:11.5px;color:var(--text-3);margin-top:3px">卖家 '+l.seller+'</div></div></div>'+
+  '<div class="bd"><div class="drow"><span class="k">挂单价</span><span class="v">'+fmtPrice(l.price,l.currency)+' '+l.currency+'</span></div>'+
+  '<div class="drow"><span class="k">平台手续费 2%<span class="tag-tbd">待定</span></span><span class="v">'+fmtPrice(fee,l.currency)+' '+l.currency+'<span style="color:var(--text-3);font-size:10px;margin-left:5px">买家额外支付</span></span></div>'+
+  '<div class="drow"><span class="k" style="color:var(--text-1);font-weight:700">需支付</span><span class="v" style="color:var(--lime);font-weight:700">'+fmtPrice(total,l.currency)+' '+l.currency+'</span></div>'+
+  '<div class="drow"><span class="k">网络费</span><span class="v">≈ 0.0002 SPACE</span></div></div>';
+}
+function buySteps(l){
+  var isFT=l.currency!=='SPACE';
+  return isFT?[
+    ['准备结算合约','签名 SPACE 手续费输入'],
+    ['存入 '+l.currency+' 到购买合约','签名 '+l.currency+' 输入'],
+    ['自动结算 · NFT 到账','无需签名']
+  ]:[
+    ['准备校验合约','签名 SPACE 手续费输入'],
+    ['支付 SPACE 并完成交易','NFT 直接到账']
+  ];
+}
+function findListing(key,ti,cur){
+  return listingsOf(key).find(function(l){return l.tokenIndex===ti&&l.currency===cur})||listingsOf(key).find(function(l){return l.currency===cur});
+}
+function drawerBuy(ti,cur,doneOverride){
+  var l=findListing(curAlbum,ti,cur),a=ALBUMS[curAlbum];
+  var steps=buySteps(l);
+  var isFT=l.currency!=='SPACE';
+  var done=(doneOverride!=null)?doneOverride:0;
+  var btn=(doneOverride!=null)
+    ?'<button class="btn-lime mcta" disabled style="opacity:.75">签名处理中…</button>'
+    :'<button class="btn-lime mcta" id="buybtn" onclick="runBuy(this,'+steps.length+','+ti+',\''+cur+'\')">确认 · 使用 Metalet 签名</button>';
+  var html='<button class="dx" onclick="closeDrawer()">✕</button>'+
+   '<div class="dtitle" style="margin-top:2px">确认购买</div>'+
+   buySummary(l,a)+
+   '<div style="margin-top:14px">'+stepsHTML(steps,done)+'</div>'+
+   (isFT?'<div class="mnote">若结算前该 NFT 已售出，存入的 '+l.currency+' 可一键退回。</div>':'')+
+   btn;
+  showDrawer(html);
+}
+function runBuy(btn,total,ti,cur){
+  btn.disabled=true;btn.textContent='签名处理中…';
+  var done=0;
+  var iv=setInterval(function(){
+    done++;
+    var steps=document.querySelectorAll('#drawer .step');
+    steps.forEach(function(s,idx){s.classList.toggle('done',idx<done);s.classList.toggle('doing',idx===done);if(idx<done)s.querySelector('.st-ic').textContent='✓';else if(idx<total)s.querySelector('.st-ic').textContent=idx+1});
+    if(done>=total){clearInterval(iv);btn.textContent='已完成 · NFT 到账（模拟）';btn.style.background='var(--card-3)';btn.style.color='var(--lime)'}
+  },1000);
+}
+
+/* ---------- listing modal ---------- */
+var LM={sel:0,cur:'SPACE',price:''};
+function openListModal(prefill){
+  LM={sel:0,cur:'SPACE',price:''};
+  if(prefill){
+    LM.cur='WBTC';
+    var fl=floors(curAlbum).WBTC;
+    if(fl)LM.price=(fl*1.05).toFixed(8);
+  }
+  renderListModal();
+}
+function renderListModal(){
+  var a=ALBUMS[curAlbum],mine=myItems(curAlbum).filter(function(m){return !m.listed});
+  var m=mine[Math.min(LM.sel,mine.length-1)];
+  var fl=floors(curAlbum)[LM.cur];
+  var p=parseFloat(LM.price)||0,fee=p*0.02;
+  var minis=mine.map(function(mm,i){
+    return '<div class="mini'+(i===LM.sel?' sel':'')+'" onclick="lmSel('+i+')"><img class="pix" src="'+imgFile(a,mm.tokenIndex)+'" alt="'+esc(altText(a,mm.tokenIndex))+'"><span class="mno">'+nid(mm.tokenIndex)+'</span></div>';
+  }).join('');
+  var segs=['SPACE','WBTC','MC'].map(function(c){
+    return '<div class="segbtn'+(c===LM.cur?' on':'')+'" onclick="lmCur(\''+c+'\')" role="button" tabindex="0"><img src="'+ICONS[c]+'" alt="">'+c+'</div>';
+  }).join('');
+  var html='<div class="modal"><div style="display:flex;align-items:flex-start"><div><h3>挂单出售</h3><div class="msub">'+esc(a.name)+' · 非托管链上挂单</div></div><button class="dx" onclick="closeModal()">✕</button></div>'+
+  '<div class="mlabel">1 · 选择要出售的 NFT（我的钱包）</div><div class="mini-grid">'+minis+'</div>'+
+  '<div class="mlabel">2 · 收款币种</div><div class="seg">'+segs+'</div><div class="cap">收款币种由运营白名单控制</div>'+
+  '<div class="mlabel">3 · 挂单价（'+LM.cur+'，8 位小数）</div>'+
+  '<div class="pricewrap"><img src="'+ICONS[LM.cur]+'" alt=""><input id="lmprice" type="text" inputmode="decimal" placeholder="0.00" value="'+LM.price+'" oninput="lmPrice(this.value)"><span class="unit">'+LM.cur+'</span></div>'+
+  '<div class="quickrow"><span class="floorhint">当前 '+LM.cur+' 地板价 '+(fl?fmtPrice(fl,LM.cur):'—')+'</span>'+
+  '<span class="qchip" onclick="lmFill(1)">同币种地板价</span><span class="qchip" onclick="lmFill(1.05)">+5%</span><span class="qchip" onclick="lmFill(1.10)">+10%</span></div>'+
+  '<div class="mlabel">4 · 费用明细</div><div class="bd">'+
+  '<div class="drow"><span class="k">挂单价</span><span class="v" id="lmrow0">'+(p?fmtPrice(p,LM.cur)+' '+LM.cur:'—')+'</span></div>'+
+  '<div class="drow"><span class="k">平台手续费 2%<span class="tag-tbd">待定</span></span><span class="v" id="lmrow1">'+(p?fmtPrice(fee,LM.cur)+' '+LM.cur:'—')+'<span style="color:var(--text-3);font-size:10px;margin-left:5px">买家额外支付</span></span></div>'+
+  '<div class="drow"><span class="k" style="color:var(--text-1);font-weight:700">你将收到</span><span class="v" id="lmrow2" style="color:var(--lime);font-weight:700">'+(p?fmtPrice(p,LM.cur)+' '+LM.cur:'—')+'</span></div>'+
+  '<div class="drow"><span class="k">网络费</span><span class="v">≈ 0.0002 SPACE</span></div></div>'+
+  '<div class="mnote">NFT 将锁定到链上挂单合约（非托管），可随时撤单；以 FT 收款的挂单在 Metalet「出售中」列表不可见，请在本页「我的 NFT」管理。</div>'+
+  '<button class="btn-lime mcta" onclick="closeModal();alert(\'已模拟 Metalet 签名挂单（设计稿）\')">使用 Metalet 签名挂单</button></div>';
+  showModal(html);
+}
+function lmSel(i){LM.sel=i;renderListModal()}
+function lmCur(c){LM.cur=c;renderListModal()}
+function lmPrice(v){
+  LM.price=v.replace(/[^0-9.]/g,'');
+  var p=parseFloat(LM.price)||0,fee=p*0.02;
+  var r0=document.getElementById('lmrow0'),r1=document.getElementById('lmrow1'),r2=document.getElementById('lmrow2');
+  if(r0)r0.textContent=p?fmtPrice(p,LM.cur)+' '+LM.cur:'—';
+  if(r1)r1.innerHTML=(p?fmtPrice(fee,LM.cur)+' '+LM.cur:'—')+'<span style="color:var(--text-3);font-size:10px;margin-left:5px">买家额外支付</span>';
+  if(r2)r2.textContent=p?fmtPrice(p,LM.cur)+' '+LM.cur:'—';
+}
+function lmFill(mult){var fl=floors(curAlbum)[LM.cur];if(!fl)return;LM.price=(fl*mult).toFixed(LM.cur==='WBTC'?8:2);renderListModal()}
+function showModal(html){
+  var m=document.getElementById('mmask');
+  if(!m){document.body.insertAdjacentHTML('beforeend','<div class="modal-mask" id="mmask" onclick="if(event.target===this)closeModal()"></div>');m=document.getElementById('mmask')}
+  m.innerHTML=html;m.classList.add('on');
+}
+function closeModal(){var m=document.getElementById('mmask');if(m)m.classList.remove('on')}
+
+/* ---------- root render ---------- */
+function render(){
+  var r=parseHash(),app=document.getElementById('app');
+  closeDrawer();closeModal();
+  if(slideTimer){clearInterval(slideTimer);slideTimer=null}
+  if(r.view==='album'&&ALBUMS[r.album]){
+    curAlbum=r.album;
+    app.innerHTML=headerHTML()+albumHTML(r.album);
+    if(r.modal==='list')openListModal(true);
+    else if(r.modal==='detail'){var l=firstFTListing(r.album,'WBTC');drawerDetail(l)}
+    else if(r.modal==='buy'){var l2=firstFTListing(r.album,'WBTC');drawerBuy(l2.tokenIndex,'WBTC',1)}
+  }else{
+    app.innerHTML=headerHTML()+homeHTML();
+    restartTimer();
+  }
+}
+window.addEventListener('hashchange',render);
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){closeDrawer();closeModal()}});
+render();
+</script></body></html>
