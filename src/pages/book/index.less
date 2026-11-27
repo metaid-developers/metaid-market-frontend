@@ -121,15 +121,52 @@
 }
 
 /* Custom Pair Drawer */
+.bookCustomPairWrap {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--book-card);
+  border: 1px solid var(--book-lime-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bookCustomPairHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bookWalletChips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bookWalletChip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--book-text-2);
+  font-family: var(--book-mono);
+  font-size: 11px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--book-lime-line);
+    color: var(--book-lime);
+  }
+}
+
 .bookCustomPairBar {
   display: grid;
   grid-template-columns: 1.5fr 1.5fr 0.7fr 0.5fr auto;
   gap: 8px;
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--book-card);
-  border: 1px solid var(--book-lime-line);
 
   input {
     background: var(--book-card-2);

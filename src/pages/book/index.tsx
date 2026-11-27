@@ -10,6 +10,7 @@ import { history, useModel, useParams } from "umi";
 import mvcIcon from "@/assets/mvc.png";
 import Trans from "@/components/Trans";
 import {
+  MetaletTokenBalanceItem,
   OrderbookDepthSnapshot,
   OrderbookKlineBar,
   OrderbookLiveOrder,
@@ -37,8 +38,11 @@ import {
 import { BookChart } from "./components/BookChart";
 import { BookSignModal, BookSignModalState } from "./components/SignModal";
 import {
+  DEFAULT_ORDERBOOK_PAIRS,
+  FEATURED_ORDERBOOK_TOKENS,
   ORDER_ASK_V2_CODEHASH,
   ORDER_BID_V2_CODEHASH,
+  ORDER_TOKEN_V2_CODEHASH,
   SPACE_DECIMALS,
   formatClockTime,
   formatHumanPriceFromRaw,
@@ -49,6 +53,8 @@ import {
   getMvcExplorerTxUrl,
   getTokenAccentColor,
   humanPriceToContractFraction,
+  isTokenPairKey,
+  lookupFeaturedToken,
   parseAmountToRaw,
   pow10BigInt,
   rawPriceToHumanNumber,
@@ -81,24 +87,61 @@ const INITIAL_MODAL: BookSignModalState = {
 
 export default function BookPage() {
   const { network } = useModel("wallet");
-  const { pair: routePair } = useParams<{ pair?: string }>();
+  const { pair: routePair, quote: routeQuote } = useParams<{
+    pair?: string;
+    quote?: string;
+  }>();
+
+  const initialPairFromUrl = (() => {
+    if (routePair && routeQuote) {
+      return `${decodeURIComponent(routePair)}/${decodeURIComponent(routeQuote)}`.toLowerCase();
+    }
+    if (routePair) {
+      return decodeURIComponent(routePair).toLowerCase();
+    }
+    if (typeof window !== "undefined") {
+      const qp = new URLSearchParams(window.location.search).get("pair");
+      if (qp) return qp.trim().toLowerCase();
+    }
+    return "";
+  })();
+
+  const syncPairUrl = useCallback((pairKey: string) => {
+    if (!pairKey) return;
+    if (pairKey.includes("/")) {
+      history.replace(`/book?pair=${encodeURIComponent(pairKey)}`);
+    } else {
+      history.replace(`/book/${encodeURIComponent(pairKey)}`);
+    }
+  }, []);
 
   // Market & Pair state
   const [pairs, setPairs] = useState<OrderbookPairSummary[]>([]);
   const [customPairs, setCustomPairs] = useState<OrderbookPairSummary[]>([]);
   const [lastSeq, setLastSeq] = useState<number>(0);
-  const [selectedPairKey, setSelectedPairKey] = useState<string>(
-    routePair ? decodeURIComponent(routePair).toLowerCase() : ""
-  );
+  const [selectedPairKey, setSelectedPairKey] = useState<string>(initialPairFromUrl);
   const [loadingPairs, setLoadingPairs] = useState<boolean>(true);
   const [apiNotice, setApiNotice] = useState<string>("");
 
-  // Custom pair drawer
+  // Custom pair drawer (SPACE-quoted or FT-quoted e.g. WBTC)
   const [showCustomPair, setShowCustomPair] = useState<boolean>(false);
+  const [customQuoteMode, setCustomQuoteMode] = useState<"space" | "token">("token");
   const [customCodeHash, setCustomCodeHash] = useState<string>("");
   const [customTokenID, setCustomTokenID] = useState<string>("");
   const [customSymbol, setCustomSymbol] = useState<string>("");
   const [customDecimals, setCustomDecimals] = useState<string>("8");
+  const [customQuoteCodeHash, setCustomQuoteCodeHash] = useState<string>(
+    FEATURED_ORDERBOOK_TOKENS[0].codeHash
+  );
+  const [customQuoteTokenID, setCustomQuoteTokenID] = useState<string>(
+    FEATURED_ORDERBOOK_TOKENS[0].tokenID
+  );
+  const [customQuoteSymbol, setCustomQuoteSymbol] = useState<string>(
+    FEATURED_ORDERBOOK_TOKENS[0].symbol
+  );
+  const [customQuoteDecimals, setCustomQuoteDecimals] = useState<string>(
+    String(FEATURED_ORDERBOOK_TOKENS[0].decimals)
+  );
 
   // Live Orderbook / Trades / Klines / User Orders
   const [precision, setPrecision] = useState<number>(0);
@@ -116,6 +159,7 @@ export default function BookPage() {
   const [connectingMvc, setConnectingMvc] = useState<boolean>(false);
   const [spaceSats, setSpaceSats] = useState<bigint>(BigInt(0));
   const [tokenBalances, setTokenBalances] = useState<Record<string, bigint>>({});
+  const [walletTokenList, setWalletTokenList] = useState<MetaletTokenBalanceItem[]>([]);
 
   // Execution Studio State
   const [orderType, setOrderType] = useState<"limit" | "market">("limit");
@@ -137,11 +181,25 @@ export default function BookPage() {
   const allPairs = useMemo(() => {
     const seen = new Set<string>();
     const out: OrderbookPairSummary[] = [];
-    for (const p of [...pairs, ...customPairs]) {
+    const enrich = (p: OrderbookPairSummary): OrderbookPairSummary => {
+      const baseKnown = lookupFeaturedToken(p.tokenCodeHash, p.tokenID);
+      const quoteKnown = lookupFeaturedToken(p.quoteTokenCodeHash, p.quoteTokenID);
+      return {
+        ...p,
+        symbol: p.symbol || baseKnown?.symbol || "",
+        decimals: p.decimals || baseKnown?.decimals || 8,
+        quoteSymbol:
+          p.quoteSymbol ||
+          quoteKnown?.symbol ||
+          (p.isTokenPair || isTokenPairKey(p.pairKey) ? "" : "SPACE"),
+        quoteDecimals: p.quoteDecimals || quoteKnown?.decimals || SPACE_DECIMALS,
+      };
+    };
+    for (const p of [...pairs, ...DEFAULT_ORDERBOOK_PAIRS, ...customPairs]) {
       const k = p.pairKey.toLowerCase();
       if (!seen.has(k)) {
         seen.add(k);
-        out.push(p);
+        out.push(enrich(p));
       }
     }
     return out;
@@ -155,19 +213,44 @@ export default function BookPage() {
     );
   }, [allPairs, selectedPairKey]);
 
-  const tokenSymbol = activePair?.symbol || "TOKEN";
-  const tokenDecimals = activePair?.decimals ?? 8;
   const activePairKey = activePair?.pairKey || "";
-  const activeTokenBalanceRaw = activePairKey
-    ? tokenBalances[activePairKey.toLowerCase()] || BigInt(0)
+  const isTokenPair = Boolean(
+    activePair?.isTokenPair || isTokenPairKey(activePairKey)
+  );
+  const tokenSymbol =
+    activePair?.symbol ||
+    (activePair?.tokenID ? shortHash(activePair.tokenID, 4, 4) : "TOKEN");
+  const tokenDecimals = activePair?.decimals ?? 8;
+  const quoteSymbol =
+    activePair?.quoteSymbol ||
+    (isTokenPair
+      ? shortHash(activePair?.quoteTokenID || "", 4, 4)
+      : "SPACE");
+  const quoteDecimals = activePair?.quoteDecimals ?? SPACE_DECIMALS;
+
+  const baseBalanceKey = activePair
+    ? `${activePair.tokenCodeHash}:${activePair.tokenID}`.toLowerCase()
+    : "";
+  const quoteBalanceKey =
+    activePair && isTokenPair && activePair.quoteTokenCodeHash && activePair.quoteTokenID
+      ? `${activePair.quoteTokenCodeHash}:${activePair.quoteTokenID}`.toLowerCase()
+      : "";
+  const activeTokenBalanceRaw = baseBalanceKey
+    ? tokenBalances[baseBalanceKey] || BigInt(0)
     : BigInt(0);
+  const activeQuoteBalanceRaw = isTokenPair
+    ? quoteBalanceKey
+      ? tokenBalances[quoteBalanceKey] || BigInt(0)
+      : BigInt(0)
+    : spaceSats;
 
   // Connect Metalet MVC wallet
   const refreshWalletBalances = useCallback(async () => {
     if (!mvcAddress) return;
-    const { spaceSats: s, tokensByPairKey } = await fetchMetaletMvcBalances();
+    const { spaceSats: s, tokensByPairKey, tokenList } = await fetchMetaletMvcBalances();
     setSpaceSats(s);
     setTokenBalances(tokensByPairKey);
+    setWalletTokenList(tokenList);
   }, [mvcAddress]);
 
   const connectMvcWallet = useCallback(async () => {
@@ -191,9 +274,10 @@ export default function BookPage() {
         throw new Error("Unable to read MVC address from Metalet");
       }
       setMvcAddress(addr);
-      const { spaceSats: s, tokensByPairKey } = await fetchMetaletMvcBalances();
+      const { spaceSats: s, tokensByPairKey, tokenList } = await fetchMetaletMvcBalances();
       setSpaceSats(s);
       setTokenBalances(tokensByPairKey);
+      setWalletTokenList(tokenList);
     } catch (err: any) {
       message.error(err?.message || "Failed to connect Metalet MVC wallet");
     } finally {
@@ -426,8 +510,8 @@ export default function BookPage() {
 
   // Computed KPI values
   const kpiStats = useMemo(() => {
-    const highs = klines.map((k) => rawPriceToHumanNumber(k.high, tokenDecimals)).filter((x) => x > 0);
-    const lows = klines.map((k) => rawPriceToHumanNumber(k.low, tokenDecimals)).filter((x) => x > 0);
+    const highs = klines.map((k) => rawPriceToHumanNumber(k.high, tokenDecimals, quoteDecimals)).filter((x) => x > 0);
+    const lows = klines.map((k) => rawPriceToHumanNumber(k.low, tokenDecimals, quoteDecimals)).filter((x) => x > 0);
     const high = highs.length > 0 ? formatHumanPriceNumber(Math.max(...highs)) : "—";
     const low = lows.length > 0 ? formatHumanPriceNumber(Math.min(...lows)) : "—";
     const vol = activePair
@@ -435,29 +519,33 @@ export default function BookPage() {
       : "—";
     const utxos = activePair ? `${activePair.askCount}A · ${activePair.bidCount}B` : "0A · 0B";
     return { high, low, vol, utxos };
-  }, [klines, tokenDecimals, activePair, tokenSymbol]);
+  }, [klines, tokenDecimals, quoteDecimals, activePair, tokenSymbol]);
 
-  // Effective estimated SPACE total & fee
+  // Effective estimated Quote total & fee
   const estimatedTotals = useMemo(() => {
     if (orderType === "market") {
       if (!routePlan) {
-        return { totalSpace: "0", feeSpace: "0" };
+        return { totalQuote: "0", feeQuote: "0", feeUnit: quoteSymbol };
       }
+      const feeDec = isTokenPair && side === "sell" ? tokenDecimals : quoteDecimals;
+      const feeUnit = isTokenPair && side === "sell" ? tokenSymbol : quoteSymbol;
       return {
-        totalSpace: formatRawAmount(String(routePlan.totalTakerSats), SPACE_DECIMALS, 6),
-        feeSpace: formatRawAmount(String(routePlan.totalFeeSats), SPACE_DECIMALS, 6),
+        totalQuote: formatRawAmount(String(routePlan.totalTakerSats), quoteDecimals, 6),
+        feeQuote: formatRawAmount(String(routePlan.totalFeeSats), feeDec, 6),
+        feeUnit,
       };
     }
     const px = Number(priceInput);
     const amt = Number(amountInput);
     if (!Number.isFinite(px) || !Number.isFinite(amt) || px <= 0 || amt <= 0) {
-      return { totalSpace: "0", feeSpace: "0" };
+      return { totalQuote: "0", feeQuote: "0", feeUnit: quoteSymbol };
     }
     return {
-      totalSpace: (px * amt).toFixed(6),
-      feeSpace: "0",
+      totalQuote: (px * amt).toFixed(6),
+      feeQuote: "0",
+      feeUnit: quoteSymbol,
     };
-  }, [orderType, routePlan, priceInput, amountInput]);
+  }, [orderType, routePlan, priceInput, amountInput, quoteDecimals, tokenDecimals, quoteSymbol, tokenSymbol, isTokenPair, side]);
 
   // Clean up Soft-Lock timer
   const stopLockTimer = useCallback(() => {
@@ -611,8 +699,8 @@ export default function BookPage() {
       return;
     }
 
-    // Limit Order (OrderAskV2 or OrderBidV2)
-    const frac = humanPriceToContractFraction(priceInput, tokenDecimals);
+    // Limit Order (OrderTokenV2 for FT/FT, or OrderAskV2 / OrderBidV2 for SPACE/FT)
+    const frac = humanPriceToContractFraction(priceInput, tokenDecimals, quoteDecimals);
     if (!frac) {
       message.warning("Please enter a valid limit price.");
       return;
@@ -621,6 +709,80 @@ export default function BookPage() {
     const customMinRaw = minFillInput.trim()
       ? parseAmountToRaw(minFillInput, tokenDecimals)
       : BigInt(0);
+
+    if (isTokenPair) {
+      if (!activePair.quoteTokenCodeHash || !activePair.quoteTokenID) {
+        message.error("Quote token metadata is missing for this FT/FT pair.");
+        return;
+      }
+      const pNum = BigInt(frac.priceNum);
+      const pDen = BigInt(frac.priceDen);
+
+      if (side === "sell") {
+        // Canonical FT/FT Ask: lock Base FT (sellToken), require Quote FT (buyToken)
+        const defaultMin = tokenAmountRaw / BigInt(100) || BigInt(1);
+        const minFillRaw =
+          customMinRaw > BigInt(0) && customMinRaw <= tokenAmountRaw ? customMinRaw : defaultMin;
+        await runMetaletOrderbookFlow({
+          kind: "place",
+          title: `Place FT/FT Ask · OrderTokenV2`,
+          summary: `Lock ${amountInput} ${tokenSymbol} at ${priceInput} ${quoteSymbol}/${tokenSymbol} (Maker 0% fee, Partial Fill enabled).`,
+          hasSoftLock: false,
+          prepareFn: () =>
+            prepareOrderbookPlace(network, {
+              side: "token",
+              makerAddress: mvcAddress,
+              sellTokenCodeHash: activePair.tokenCodeHash,
+              sellTokenID: activePair.tokenID,
+              buyTokenCodeHash: activePair.quoteTokenCodeHash,
+              buyTokenID: activePair.quoteTokenID,
+              sellAmount: tokenAmountRaw.toString(),
+              priceNum: frac.priceNum,
+              priceDen: frac.priceDen,
+              minFillAmount: minFillRaw.toString(),
+            }),
+        });
+      } else {
+        // Canonical FT/FT Bid: lock Quote FT (sellToken), require Base FT (buyToken) at reciprocal priceDen/priceNum
+        const sellQuoteRaw = (tokenAmountRaw * pNum + pDen - BigInt(1)) / pDen;
+        if (sellQuoteRaw <= BigInt(0)) {
+          message.warning(`Order total in ${quoteSymbol} must be positive.`);
+          return;
+        }
+        const defaultMinQuote = sellQuoteRaw / BigInt(100) || BigInt(1);
+        const customMinQuote =
+          customMinRaw > BigInt(0)
+            ? (customMinRaw * pNum + pDen - BigInt(1)) / pDen
+            : defaultMinQuote;
+        const clampedMinQuote =
+          customMinQuote > sellQuoteRaw
+            ? sellQuoteRaw
+            : customMinQuote <= BigInt(0)
+              ? BigInt(1)
+              : customMinQuote;
+
+        await runMetaletOrderbookFlow({
+          kind: "place",
+          title: `Place FT/FT Bid · OrderTokenV2`,
+          summary: `Lock ${formatRawAmount(sellQuoteRaw, quoteDecimals, 6)} ${quoteSymbol} to buy ${amountInput} ${tokenSymbol} at ${priceInput} ${quoteSymbol} (Maker 0% fee, Partial Fill enabled).`,
+          hasSoftLock: false,
+          prepareFn: () =>
+            prepareOrderbookPlace(network, {
+              side: "token",
+              makerAddress: mvcAddress,
+              sellTokenCodeHash: activePair.quoteTokenCodeHash,
+              sellTokenID: activePair.quoteTokenID,
+              buyTokenCodeHash: activePair.tokenCodeHash,
+              buyTokenID: activePair.tokenID,
+              sellAmount: sellQuoteRaw.toString(),
+              priceNum: frac.priceDen,
+              priceDen: frac.priceNum,
+              minFillAmount: clampedMinQuote.toString(),
+            }),
+        });
+      }
+      return;
+    }
 
     if (side === "sell") {
       const defaultMin = tokenAmountRaw / BigInt(100) || BigInt(1);
@@ -684,10 +846,15 @@ export default function BookPage() {
       await connectMvcWallet();
       return;
     }
-    const ordSide = ord.sideName === "bid" || ord.side === 2 ? "bid" : "ask";
+    const isTok = Boolean(ord.isTokenOrder || isTokenPairKey(ord.pairKey));
+    const ordSide: "ask" | "bid" | "token" = isTok
+      ? "token"
+      : ord.sideName === "bid" || ord.side === 2
+        ? "bid"
+        : "ask";
     await runMetaletOrderbookFlow({
       kind: "cancel",
-      title: `Cancel ${ordSide === "ask" ? "OrderAskV2" : "OrderBidV2"}`,
+      title: `Cancel ${isTok ? "OrderTokenV2" : ordSide === "ask" ? "OrderAskV2" : "OrderBidV2"}`,
       summary: `Unlock outpoint ${shortHash(ord.txid, 8, 6)}:${ord.vout} and return remaining assets directly to ${shortHash(mvcAddress, 8, 6)}.`,
       hasSoftLock: true,
       prepareFn: () =>
@@ -705,10 +872,17 @@ export default function BookPage() {
   // Percentage quick-fill
   const handlePctSelect = (pct: number) => {
     setActivePct(pct);
-    const px = Number(priceInput) || rawPriceToHumanNumber(depth?.bestAsk || depth?.bestBid || activePair?.lastPrice, tokenDecimals);
+    const px =
+      Number(priceInput) ||
+      rawPriceToHumanNumber(
+        depth?.bestAsk || depth?.bestBid || activePair?.lastPrice,
+        tokenDecimals,
+        quoteDecimals
+      );
     if (side === "buy") {
-      if (spaceSats <= BigInt(0) || px <= 0) return;
-      const spendHuman = (Number(spaceSats) / 1e8) * (pct / 100);
+      if (activeQuoteBalanceRaw <= BigInt(0) || px <= 0) return;
+      const spendHuman =
+        (Number(activeQuoteBalanceRaw) / Math.pow(10, quoteDecimals)) * (pct / 100);
       const qty = Math.max(0, spendHuman / px);
       setAmountInput(qty > 100 ? qty.toFixed(2) : qty.toFixed(4));
     } else {
@@ -724,27 +898,72 @@ export default function BookPage() {
       side === "buy"
         ? depth?.bestBid || activePair?.bestBid || depth?.bestAsk || activePair?.lastPrice
         : depth?.bestAsk || activePair?.bestAsk || depth?.bestBid || activePair?.lastPrice;
-    const h = rawPriceToHumanNumber(raw, tokenDecimals);
+    const h = rawPriceToHumanNumber(raw, tokenDecimals, quoteDecimals);
     if (h > 0) setPriceInput(formatHumanPriceNumber(h));
   };
 
-  // Add custom FT pair locally so Maker can bootstrap a new pair
+  // Add custom SPACE/FT or FT/FT pair locally so Maker can bootstrap a new market
   const handleAddCustomPair = () => {
     const ch = customCodeHash.trim().toLowerCase();
     const tid = customTokenID.trim().toLowerCase();
     const sym = customSymbol.trim().toUpperCase() || "TOKEN";
     const dec = Math.max(0, Math.min(18, parseInt(customDecimals, 10) || 8));
     if (ch.length !== 40 || tid.length !== 40) {
-      message.warning("tokenCodeHash and tokenID must each be 40-char hex strings.");
+      message.warning("Base tokenCodeHash and tokenID must each be 40-char hex strings.");
       return;
     }
+
+    if (customQuoteMode === "token") {
+      const qch = customQuoteCodeHash.trim().toLowerCase();
+      const qtid = customQuoteTokenID.trim().toLowerCase();
+      const qsym = customQuoteSymbol.trim().toUpperCase() || "WBTC";
+      const qdec = Math.max(0, Math.min(18, parseInt(customQuoteDecimals, 10) || 8));
+      if (qch.length !== 40 || qtid.length !== 40) {
+        message.warning("Quote tokenCodeHash and tokenID must each be 40-char hex strings.");
+        return;
+      }
+      if (ch === qch && tid === qtid) {
+        message.warning("Base token and Quote token must be distinct.");
+        return;
+      }
+      const pairKey = `${ch}:${tid}/${qch}:${qtid}`;
+      const newPair: OrderbookPairSummary = {
+        pairKey,
+        isTokenPair: true,
+        tokenCodeHash: ch,
+        tokenID: tid,
+        symbol: sym,
+        decimals: dec,
+        quoteTokenCodeHash: qch,
+        quoteTokenID: qtid,
+        quoteSymbol: qsym,
+        quoteDecimals: qdec,
+        bestBid: "",
+        bestAsk: "",
+        lastPrice: "",
+        change24hPct: "0",
+        volume24hToken: 0,
+        volume24hSats: 0,
+        askCount: 0,
+        bidCount: 0,
+      };
+      setCustomPairs((prev) => [newPair, ...prev.filter((p) => p.pairKey !== pairKey)]);
+      setSelectedPairKey(pairKey);
+      setShowCustomPair(false);
+      syncPairUrl(pairKey);
+      return;
+    }
+
     const pairKey = `${ch}:${tid}`;
     const newPair: OrderbookPairSummary = {
       pairKey,
+      isTokenPair: false,
       tokenCodeHash: ch,
       tokenID: tid,
       symbol: sym,
       decimals: dec,
+      quoteSymbol: "SPACE",
+      quoteDecimals: SPACE_DECIMALS,
       bestBid: "",
       bestAsk: "",
       lastPrice: "",
@@ -757,7 +976,7 @@ export default function BookPage() {
     setCustomPairs((prev) => [newPair, ...prev.filter((p) => p.pairKey !== pairKey)]);
     setSelectedPairKey(pairKey);
     setShowCustomPair(false);
-    history.replace(`/book/${encodeURIComponent(pairKey)}`);
+    syncPairUrl(pairKey);
   };
 
   // Prepare Ask/Bid rows (Asks sorted highest->lowest toward spread)
@@ -776,7 +995,7 @@ export default function BookPage() {
   );
 
   const midPriceRaw = activePair?.lastPrice || depth?.bestBid || depth?.bestAsk || "";
-  const midPriceHuman = formatHumanPriceFromRaw(midPriceRaw, tokenDecimals);
+  const midPriceHuman = formatHumanPriceFromRaw(midPriceRaw, tokenDecimals, quoteDecimals);
   const spreadPct = formatSpreadPct(depth?.bestAsk, depth?.bestBid);
 
   return (
@@ -849,36 +1068,159 @@ export default function BookPage() {
         </div>
       </div>
 
-      {/* Optional Custom Pair Input Bar */}
+      {/* Optional Custom Pair Input Bar (SPACE-quoted or FT/FT e.g. WBTC) */}
       {showCustomPair && (
-        <div className="bookCustomPairBar">
-          <input
-            placeholder="tokenCodeHash (40 hex)"
-            value={customCodeHash}
-            onChange={(e) => setCustomCodeHash(e.target.value)}
-          />
-          <input
-            placeholder="tokenID / genesis (40 hex)"
-            value={customTokenID}
-            onChange={(e) => setCustomTokenID(e.target.value)}
-          />
-          <input
-            placeholder="Symbol (e.g. MVST)"
-            value={customSymbol}
-            onChange={(e) => setCustomSymbol(e.target.value)}
-          />
-          <input
-            placeholder="Decimals"
-            value={customDecimals}
-            onChange={(e) => setCustomDecimals(e.target.value)}
-          />
-          <button
-            type="button"
-            className="bookCustomPairSubmit"
-            onClick={handleAddCustomPair}
-          >
-            <Trans>Load Pair</Trans>
-          </button>
+        <div className="bookCustomPairWrap">
+          <div className="bookCustomPairHead">
+            <div className="bookPillTabs">
+              <button
+                type="button"
+                className={`bookPTab ${customQuoteMode === "token" ? "active" : ""}`}
+                onClick={() => setCustomQuoteMode("token")}
+              >
+                <Trans>FT / FT (e.g. WBTC)</Trans>
+              </button>
+              <button
+                type="button"
+                className={`bookPTab ${customQuoteMode === "space" ? "active" : ""}`}
+                onClick={() => setCustomQuoteMode("space")}
+              >
+                <Trans>FT / SPACE</Trans>
+              </button>
+            </div>
+            <div className="bookWalletChips">
+              <span style={{ fontSize: 11, color: "var(--book-text-3)" }}>
+                <Trans>Featured FTs</Trans>:
+              </span>
+              {FEATURED_ORDERBOOK_TOKENS.map((tk) => (
+                <button
+                  key={`feat-${tk.codeHash}:${tk.tokenID}`}
+                  type="button"
+                  className="bookWalletChip"
+                  title="Click to fill Base; Shift+Click to fill Quote"
+                  onClick={(e) => {
+                    if (e.shiftKey && customQuoteMode === "token") {
+                      setCustomQuoteCodeHash(tk.codeHash);
+                      setCustomQuoteTokenID(tk.tokenID);
+                      setCustomQuoteSymbol(tk.symbol);
+                      setCustomQuoteDecimals(String(tk.decimals));
+                    } else {
+                      setCustomCodeHash(tk.codeHash);
+                      setCustomTokenID(tk.tokenID);
+                      setCustomSymbol(tk.symbol);
+                      setCustomDecimals(String(tk.decimals));
+                    }
+                  }}
+                >
+                  {tk.symbol}
+                </button>
+              ))}
+              {customQuoteMode === "token" && (
+                <button
+                  type="button"
+                  className="bookWalletChip"
+                  title="Use WBTC as Quote token"
+                  onClick={() => {
+                    const wbtc = FEATURED_ORDERBOOK_TOKENS[0];
+                    setCustomQuoteCodeHash(wbtc.codeHash);
+                    setCustomQuoteTokenID(wbtc.tokenID);
+                    setCustomQuoteSymbol(wbtc.symbol);
+                    setCustomQuoteDecimals(String(wbtc.decimals));
+                  }}
+                >
+                  Quote: WBTC
+                </button>
+              )}
+            </div>
+            {walletTokenList.length > 0 && (
+              <div className="bookWalletChips">
+                <span style={{ fontSize: 11, color: "var(--book-text-3)" }}>
+                  <Trans>Wallet FTs</Trans>:
+                </span>
+                {walletTokenList.slice(0, 6).map((tk) => (
+                  <button
+                    key={`${tk.codeHash}:${tk.tokenID}`}
+                    type="button"
+                    className="bookWalletChip"
+                    title="Click to fill Base; Shift+Click to fill Quote"
+                    onClick={(e) => {
+                      if (e.shiftKey && customQuoteMode === "token") {
+                        setCustomQuoteCodeHash(tk.codeHash);
+                        setCustomQuoteTokenID(tk.tokenID);
+                        setCustomQuoteSymbol(tk.symbol);
+                        setCustomQuoteDecimals(String(tk.decimals));
+                      } else {
+                        setCustomCodeHash(tk.codeHash);
+                        setCustomTokenID(tk.tokenID);
+                        setCustomSymbol(tk.symbol);
+                        setCustomDecimals(String(tk.decimals));
+                      }
+                    }}
+                  >
+                    {tk.symbol} ({formatRawAmount(tk.balanceRaw, tk.decimals, 2)})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bookCustomPairBar">
+            <input
+              placeholder="Base tokenCodeHash (40 hex)"
+              value={customCodeHash}
+              onChange={(e) => setCustomCodeHash(e.target.value)}
+            />
+            <input
+              placeholder="Base tokenID / genesis (40 hex)"
+              value={customTokenID}
+              onChange={(e) => setCustomTokenID(e.target.value)}
+            />
+            <input
+              placeholder="Base Symbol (e.g. MC)"
+              value={customSymbol}
+              onChange={(e) => setCustomSymbol(e.target.value)}
+            />
+            <input
+              placeholder="Decimals"
+              value={customDecimals}
+              onChange={(e) => setCustomDecimals(e.target.value)}
+            />
+            <button
+              type="button"
+              className="bookCustomPairSubmit"
+              onClick={handleAddCustomPair}
+            >
+              <Trans>Load Pair</Trans>
+            </button>
+          </div>
+
+          {customQuoteMode === "token" && (
+            <div className="bookCustomPairBar">
+              <input
+                placeholder="Quote tokenCodeHash (40 hex, e.g. WBTC)"
+                value={customQuoteCodeHash}
+                onChange={(e) => setCustomQuoteCodeHash(e.target.value)}
+              />
+              <input
+                placeholder="Quote tokenID / genesis (40 hex)"
+                value={customQuoteTokenID}
+                onChange={(e) => setCustomQuoteTokenID(e.target.value)}
+              />
+              <input
+                placeholder="Quote Symbol (e.g. WBTC)"
+                value={customQuoteSymbol}
+                onChange={(e) => setCustomQuoteSymbol(e.target.value)}
+              />
+              <input
+                placeholder="Quote Decimals"
+                value={customQuoteDecimals}
+                onChange={(e) => setCustomQuoteDecimals(e.target.value)}
+              />
+              <span style={{ fontSize: 11, color: "var(--book-text-3)", alignSelf: "center" }}>
+                OrderTokenV2
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -887,11 +1229,17 @@ export default function BookPage() {
         {allPairs.length > 0 ? (
           allPairs.slice(0, 8).map((p) => {
             const isAct = p.pairKey.toLowerCase() === activePairKey.toLowerCase();
+            const pIsTok = Boolean(p.isTokenPair || isTokenPairKey(p.pairKey));
+            const pQuoteSym =
+              p.quoteSymbol || (pIsTok ? shortHash(p.quoteTokenID || "", 4, 4) : "SPACE");
+            const pQuoteDec = p.quoteDecimals ?? SPACE_DECIMALS;
             const chg = formatSignedPct(p.change24hPct);
             const accent = getTokenAccentColor(p.symbol || "TK");
+            const qAccent = getTokenAccentColor(pQuoteSym);
             const pxText = formatHumanPriceFromRaw(
               p.lastPrice || p.bestBid || p.bestAsk,
-              p.decimals ?? 8
+              p.decimals ?? 8,
+              pQuoteDec
             );
             return (
               <button
@@ -900,7 +1248,7 @@ export default function BookPage() {
                 className={`bookPairTile ${isAct ? "active" : ""}`}
                 onClick={() => {
                   setSelectedPairKey(p.pairKey.toLowerCase());
-                  history.replace(`/book/${encodeURIComponent(p.pairKey)}`);
+                  syncPairUrl(p.pairKey);
                 }}
               >
                 <div className="bookPairTop">
@@ -909,16 +1257,24 @@ export default function BookPage() {
                       <span className="bookTkIco" style={{ background: accent }}>
                         {(p.symbol || "TK").slice(0, 2).toUpperCase()}
                       </span>
-                      <img src={mvcIcon} alt="SPACE" className="bookTkIco" />
+                      {pIsTok ? (
+                        <span className="bookTkIco" style={{ background: qAccent }}>
+                          {pQuoteSym.slice(0, 2).toUpperCase()}
+                        </span>
+                      ) : (
+                        <img src={mvcIcon} alt="SPACE" className="bookTkIco" />
+                      )}
                     </div>
-                    <span>{p.symbol || shortHash(p.tokenID, 4, 4)} / SPACE</span>
+                    <span>
+                      {p.symbol || shortHash(p.tokenID, 4, 4)} / {pQuoteSym}
+                    </span>
                   </div>
                   <span className={`bookPairChg ${chg.direction}`}>{chg.text}</span>
                 </div>
                 <div className="bookPairBot">
                   <span className="bookPairPrice">
                     {pxText}
-                    <small>SPACE</small>
+                    <small>{pQuoteSym}</small>
                   </span>
                   <span className="bookPairMeta">
                     {(p.askCount || 0) + (p.bidCount || 0)} UTXOs
@@ -977,13 +1333,13 @@ export default function BookPage() {
 
             <div className="bookObHeadRow">
               <span>
-                <Trans>Price (SPACE)</Trans>
+                <Trans>Price</Trans> ({quoteSymbol})
               </span>
               <span>
                 <Trans>Size</Trans> ({tokenSymbol})
               </span>
               <span>
-                <Trans>Total</Trans>
+                <Trans>Total</Trans> ({quoteSymbol})
               </span>
             </div>
 
@@ -991,7 +1347,7 @@ export default function BookPage() {
               {displayAsks.length > 0 ? (
                 displayAsks.map((lvl) => {
                   const pctW = Math.min(100, Math.round((lvl.tokenAmount / maxAskQty) * 94));
-                  const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals);
+                  const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals, quoteDecimals);
                   return (
                     <button
                       type="button"
@@ -1015,7 +1371,7 @@ export default function BookPage() {
                         <i className="cnt">×{lvl.orderCount}</i>
                       </span>
                       <span style={{ color: "var(--book-text-2)" }}>
-                        {formatRawAmount(String(lvl.satsTotal), SPACE_DECIMALS, 3)}
+                        {formatRawAmount(String(lvl.satsTotal), quoteDecimals, 4)}
                       </span>
                     </button>
                   );
@@ -1031,7 +1387,7 @@ export default function BookPage() {
               <div>
                 <div className="bookMidPrice">{midPriceHuman}</div>
                 <div className="bookMidSub">
-                  {activePair ? `${tokenSymbol} / SPACE` : "—"}
+                  {activePair ? `${tokenSymbol} / ${quoteSymbol}` : "—"}
                 </div>
               </div>
               <div className="bookMidSpread">
@@ -1048,7 +1404,7 @@ export default function BookPage() {
               {displayBids.length > 0 ? (
                 displayBids.map((lvl) => {
                   const pctW = Math.min(100, Math.round((lvl.tokenAmount / maxBidQty) * 94));
-                  const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals);
+                  const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals, quoteDecimals);
                   return (
                     <button
                       type="button"
@@ -1067,7 +1423,7 @@ export default function BookPage() {
                         <i className="cnt">×{lvl.orderCount}</i>
                       </span>
                       <span style={{ color: "var(--book-text-2)" }}>
-                        {formatRawAmount(String(lvl.satsTotal), SPACE_DECIMALS, 3)}
+                        {formatRawAmount(String(lvl.satsTotal), quoteDecimals, 4)}
                       </span>
                     </button>
                   );
@@ -1106,7 +1462,7 @@ export default function BookPage() {
                         fontWeight: 700,
                       }}
                     >
-                      {formatHumanPriceFromRaw(t.price, tokenDecimals)}
+                      {formatHumanPriceFromRaw(t.price, tokenDecimals, quoteDecimals)}
                     </span>
                     <span>
                       {formatRawAmount(String(t.fillToken), tokenDecimals, 2)}
@@ -1196,6 +1552,7 @@ export default function BookPage() {
               klines={klines}
               depth={depth}
               tokenDecimals={tokenDecimals}
+              quoteDecimals={quoteDecimals}
               lastPriceRaw={midPriceRaw}
             />
           </div>
@@ -1242,11 +1599,14 @@ export default function BookPage() {
                 ) : (
                   userOrders.map((ord) => {
                     const isAsk = ord.sideName === "ask" || ord.side === 1;
+                    const isTok = Boolean(ord.isTokenOrder || isTokenPairKey(ord.pairKey));
                     const pairInfo = allPairs.find(
                       (p) => p.pairKey.toLowerCase() === ord.pairKey.toLowerCase()
                     );
                     const dec = pairInfo?.decimals ?? tokenDecimals;
+                    const qDec = pairInfo?.quoteDecimals ?? quoteDecimals;
                     const sym = pairInfo?.symbol || shortHash(ord.tokenID, 4, 4);
+                    const qSym = pairInfo?.quoteSymbol || (isTok ? shortHash(ord.quoteTokenID || "", 4, 4) : "SPACE");
                     const orig = ord.origAmount && ord.origAmount > 0 ? ord.origAmount : ord.remainAmount;
                     const filled = ord.filledAmount || Math.max(0, orig - ord.remainAmount);
                     const pct = orig > 0 ? Math.min(100, Math.round((filled / orig) * 100)) : 0;
@@ -1258,9 +1618,11 @@ export default function BookPage() {
                             <span className={`bookSideBadge ${isAsk ? "ask" : "bid"}`}>
                               {isAsk ? "Ask" : "Bid"}
                             </span>
-                            <span className="bookOrdPair">{sym} / SPACE</span>
+                            <span className="bookOrdPair">
+                              {sym} / {qSym}
+                            </span>
                             <span className="bookOrdMeta">
-                              {isAsk ? "OrderAskV2" : "OrderBidV2"} · {shortHash(ord.txid, 6, 4)}:{ord.vout}
+                              {isTok ? "OrderTokenV2" : isAsk ? "OrderAskV2" : "OrderBidV2"} · {shortHash(ord.txid, 6, 4)}:{ord.vout}
                               {ord.isMempool && <i className="bookTag0c">0-conf</i>}
                             </span>
                           </div>
@@ -1280,7 +1642,7 @@ export default function BookPage() {
                         <div className="bookOrdMid">
                           <span>
                             <Trans>Price</Trans>{" "}
-                            <b>{formatHumanPriceFromRaw(ord.price, dec)}</b>
+                            <b>{formatHumanPriceFromRaw(ord.price, dec, qDec)}</b>
                           </span>
                           <div className="bookProgTrack">
                             <i style={{ width: `${pct}%` }} />
@@ -1303,7 +1665,9 @@ export default function BookPage() {
                         <span className={`bookSideBadge ${t.side === "buy" ? "bid" : "ask"}`}>
                           {t.side === "buy" ? "TakeAsk" : "TakeBid"}
                         </span>
-                        <span className="bookOrdPair">{tokenSymbol} / SPACE</span>
+                        <span className="bookOrdPair">
+                          {tokenSymbol} / {quoteSymbol}
+                        </span>
                         {t.isMempool && <i className="bookTag0c">0-conf</i>}
                       </div>
                       <a
@@ -1318,7 +1682,7 @@ export default function BookPage() {
                     <div className="bookOrdMid">
                       <span>
                         <Trans>Price</Trans>{" "}
-                        <b>{formatHumanPriceFromRaw(t.price, tokenDecimals)}</b>
+                        <b>{formatHumanPriceFromRaw(t.price, tokenDecimals, quoteDecimals)}</b>
                       </span>
                       <span>
                         <b>
@@ -1393,9 +1757,13 @@ export default function BookPage() {
               <div className="bookWellTop">
                 <span>
                   {orderType === "market" ? (
-                    <Trans>Estimated Avg Price (SPACE)</Trans>
+                    <>
+                      <Trans>Estimated Avg Price</Trans> ({quoteSymbol})
+                    </>
                   ) : (
-                    <Trans>Limit Price (SPACE)</Trans>
+                    <>
+                      <Trans>Limit Price</Trans> ({quoteSymbol})
+                    </>
                   )}
                 </span>
                 {orderType === "limit" && (
@@ -1419,15 +1787,28 @@ export default function BookPage() {
                   value={
                     orderType === "market"
                       ? routePlan?.avgPrice
-                        ? formatHumanPriceFromRaw(routePlan.avgPrice, tokenDecimals)
+                        ? formatHumanPriceFromRaw(routePlan.avgPrice, tokenDecimals, quoteDecimals)
                         : ""
                       : priceInput
                   }
                   onChange={(e) => setPriceInput(e.target.value)}
                 />
                 <div className="bookUnitPill">
-                  <img src={mvcIcon} alt="SPACE" className="bookTkIco" style={{ width: 17, height: 17 }} />
-                  <span>SPACE</span>
+                  {isTokenPair ? (
+                    <span
+                      className="bookTkIco"
+                      style={{
+                        width: 17,
+                        height: 17,
+                        background: getTokenAccentColor(quoteSymbol),
+                      }}
+                    >
+                      {quoteSymbol.slice(0, 2).toUpperCase()}
+                    </span>
+                  ) : (
+                    <img src={mvcIcon} alt="SPACE" className="bookTkIco" style={{ width: 17, height: 17 }} />
+                  )}
+                  <span>{quoteSymbol}</span>
                 </div>
               </div>
             </div>
@@ -1441,7 +1822,7 @@ export default function BookPage() {
                 <span style={{ fontFamily: "var(--book-mono)", color: "var(--book-text-2)" }}>
                   <Trans>Avail</Trans>:{" "}
                   {side === "buy"
-                    ? `${formatRawAmount(spaceSats, SPACE_DECIMALS, 4)} SPACE`
+                    ? `${formatRawAmount(activeQuoteBalanceRaw, quoteDecimals, 4)} ${quoteSymbol}`
                     : `${formatRawAmount(activeTokenBalanceRaw, tokenDecimals, 4)} ${tokenSymbol}`}
                 </span>
               </div>
@@ -1512,7 +1893,9 @@ export default function BookPage() {
                 <div className="bookSgK">
                   <Trans>Est. Total</Trans>
                 </div>
-                <div className="bookSgV lime">{estimatedTotals.totalSpace} SPACE</div>
+                <div className="bookSgV lime">
+                  {estimatedTotals.totalQuote} {quoteSymbol}
+                </div>
               </div>
               <div className="bookSgCell">
                 <div className="bookSgK">
@@ -1520,8 +1903,8 @@ export default function BookPage() {
                 </div>
                 <div className="bookSgV">
                   {orderType === "limit"
-                    ? "0 SPACE (Maker)"
-                    : `${estimatedTotals.feeSpace} SPACE`}
+                    ? `0 ${quoteSymbol} (Maker)`
+                    : `${estimatedTotals.feeQuote} ${estimatedTotals.feeUnit}`}
                 </div>
               </div>
             </div>
@@ -1541,14 +1924,14 @@ export default function BookPage() {
                 quoteLoading ? (
                   <Trans>Routing UTXO Legs...</Trans>
                 ) : side === "buy" ? (
-                  `Market Buy ${tokenSymbol} (TakeAsk)`
+                  `Market Buy ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "TakeAsk"})`
                 ) : (
-                  `Market Sell ${tokenSymbol} (TakeBid)`
+                  `Market Sell ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "TakeBid"})`
                 )
               ) : side === "buy" ? (
-                `Place Bid · Buy ${tokenSymbol} (OrderBidV2)`
+                `Place Bid · Buy ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "OrderBidV2"})`
               ) : (
-                `Place Ask · Sell ${tokenSymbol} (OrderAskV2)`
+                `Place Ask · Sell ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "OrderAskV2"})`
               )}
             </button>
           </div>
@@ -1559,6 +1942,8 @@ export default function BookPage() {
               <span className="bookCardTitle">
                 {orderType === "market" ? (
                   <Trans>Smart Order Router Plan</Trans>
+                ) : isTokenPair ? (
+                  <Trans>OrderTokenV2 Covenant Rules</Trans>
                 ) : side === "buy" ? (
                   <Trans>OrderBidV2 Covenant Rules</Trans>
                 ) : (
@@ -1578,7 +1963,7 @@ export default function BookPage() {
                   {routePlan.legs.map((leg, i) => (
                     <div key={leg.outpoint} className="bookLegCard">
                       <span>
-                        Leg #{i + 1} · {formatHumanPriceFromRaw(leg.price, tokenDecimals)}
+                        Leg #{i + 1} · {formatHumanPriceFromRaw(leg.price, tokenDecimals, quoteDecimals)}
                       </span>
                       <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <b>
@@ -1613,7 +1998,7 @@ export default function BookPage() {
                   </span>
                   <b>
                     {side === "buy"
-                      ? `${estimatedTotals.totalSpace} SPACE`
+                      ? `${estimatedTotals.totalQuote} ${quoteSymbol}`
                       : `${amountInput || "0"} ${tokenSymbol}`}
                   </b>
                 </div>
@@ -1621,7 +2006,13 @@ export default function BookPage() {
                   <span style={{ color: "var(--book-text-3)" }}>
                     <Trans>Rounding &amp; Continuation</Trans>
                   </span>
-                  <b>{side === "buy" ? "Floor · Auto-Continue" : "Ceil · Maker Protected"}</b>
+                  <b>
+                    {isTokenPair
+                      ? "Ceil · Dual-FT 0-sig Settle"
+                      : side === "buy"
+                        ? "Floor · Auto-Continue"
+                        : "Ceil · Maker Protected"}
+                  </b>
                 </div>
                 <div className="bookLegCard">
                   <span style={{ color: "var(--book-text-3)" }}>
@@ -1641,8 +2032,9 @@ export default function BookPage() {
                   <Trans>100% Non-Custodial MetaContract · Metalet Sign</Trans>
                 </div>
                 <div style={{ fontFamily: "var(--book-mono)", fontSize: 10.5, color: "var(--book-text-2)" }}>
-                  AskV2 {shortHash(ORDER_ASK_V2_CODEHASH, 8, 4)} · BidV2{" "}
-                  {shortHash(ORDER_BID_V2_CODEHASH, 8, 4)} · 25s Soft-Lock
+                  AskV2 {shortHash(ORDER_ASK_V2_CODEHASH, 6, 4)} · BidV2{" "}
+                  {shortHash(ORDER_BID_V2_CODEHASH, 6, 4)} · TokenV2{" "}
+                  {shortHash(ORDER_TOKEN_V2_CODEHASH, 6, 4)}
                 </div>
               </div>
             </div>

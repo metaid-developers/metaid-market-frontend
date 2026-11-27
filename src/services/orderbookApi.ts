@@ -2,10 +2,15 @@ import { request } from "umi";
 
 export interface OrderbookPairSummary {
   pairKey: string;
+  isTokenPair?: boolean;
   tokenCodeHash: string;
   tokenID: string;
   symbol: string;
   decimals: number;
+  quoteTokenCodeHash?: string;
+  quoteTokenID?: string;
+  quoteSymbol?: string;
+  quoteDecimals?: number;
   bestBid: string;
   bestAsk: string;
   lastPrice: string;
@@ -74,11 +79,18 @@ export interface OrderbookLiveOrder {
   tokenTxid?: string;
   tokenVout?: number;
   codeHash: string;
+  isTokenOrder?: boolean;
   side: number; // 1=ask, 2=bid
   sideName: "ask" | "bid";
   pairKey: string;
   tokenCodeHash: string;
   tokenID: string;
+  quoteTokenCodeHash?: string;
+  quoteTokenID?: string;
+  sellTokenCodeHash?: string;
+  sellTokenID?: string;
+  buyTokenCodeHash?: string;
+  buyTokenID?: string;
   makerAddr: string;
   makerHash20?: string;
   priceNum: number;
@@ -158,10 +170,13 @@ export interface OrderbookPrepareResult {
   action:
     | "place_ask"
     | "place_bid"
+    | "place_token"
     | "take_ask"
     | "take_bid"
+    | "take_token"
     | "cancel_ask"
-    | "cancel_bid";
+    | "cancel_bid"
+    | "cancel_token";
   status: "awaiting_signature";
   step: number;
   totalSteps: number;
@@ -371,12 +386,17 @@ export async function quoteOrderbookTake(
 export async function prepareOrderbookPlace(
   network: API.Network,
   payload: {
-    side: "ask" | "bid";
+    side: "ask" | "bid" | "token";
     makerAddress: string;
-    tokenCodeHash: string;
-    tokenID: string;
+    tokenCodeHash?: string;
+    tokenID?: string;
     tokenAmount?: string;
     spendSats?: string;
+    sellTokenCodeHash?: string;
+    sellTokenID?: string;
+    buyTokenCodeHash?: string;
+    buyTokenID?: string;
+    sellAmount?: string;
     priceNum: string;
     priceDen: string;
     minFillAmount: string;
@@ -429,7 +449,7 @@ export async function prepareOrderbookCancel(
   network: API.Network,
   payload: {
     makerAddress: string;
-    side: "ask" | "bid";
+    side: "ask" | "bid" | "token";
     orderTxid: string;
     orderVout: number;
     tokenTxid?: string;
@@ -509,17 +529,27 @@ export async function signOrderbookInputWithMetalet(
   };
 }
 
+export interface MetaletTokenBalanceItem {
+  codeHash: string;
+  tokenID: string;
+  symbol: string;
+  decimals: number;
+  balanceRaw: bigint;
+}
+
 /**
  * Query Metalet MVC SPACE & FT token balances directly from the browser wallet if available.
  */
 export async function fetchMetaletMvcBalances(): Promise<{
   spaceSats: bigint;
   tokensByPairKey: Record<string, bigint>;
+  tokenList: MetaletTokenBalanceItem[];
 }> {
   const wallet = (window as any).metaidwallet;
   let spaceSats = BigInt(0);
   const tokensByPairKey: Record<string, bigint> = {};
-  if (!wallet) return { spaceSats, tokensByPairKey };
+  const tokenList: MetaletTokenBalanceItem[] = [];
+  if (!wallet) return { spaceSats, tokensByPairKey, tokenList };
 
   try {
     if (typeof wallet.getBalance === "function") {
@@ -544,7 +574,15 @@ export async function fetchMetaletMvcBalances(): Promise<{
           const confirmed = BigInt(item?.confirmedString || item?.confirmed || 0);
           const unconfirmed = BigInt(item?.unconfirmedString || item?.unconfirmed || 0);
           const sum = confirmed + unconfirmed;
-          tokensByPairKey[`${ch}:${tid}`] = sum > BigInt(0) ? sum : BigInt(0);
+          const bal = sum > BigInt(0) ? sum : BigInt(0);
+          tokensByPairKey[`${ch}:${tid}`] = bal;
+          tokenList.push({
+            codeHash: ch,
+            tokenID: tid,
+            symbol: String(item?.symbol || item?.name || tid.slice(0, 6)).toUpperCase(),
+            decimals: Number.isFinite(Number(item?.decimal)) ? Number(item.decimal) : 8,
+            balanceRaw: bal,
+          });
         }
       }
     }
@@ -552,5 +590,5 @@ export async function fetchMetaletMvcBalances(): Promise<{
     // ignore token balance fetch errors
   }
 
-  return { spaceSats, tokensByPairKey };
+  return { spaceSats, tokensByPairKey, tokenList };
 }

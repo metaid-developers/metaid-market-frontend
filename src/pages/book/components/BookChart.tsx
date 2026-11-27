@@ -13,6 +13,7 @@ interface BookChartProps {
   klines: OrderbookKlineBar[];
   depth: OrderbookDepthSnapshot | null;
   tokenDecimals: number;
+  quoteDecimals?: number;
   lastPriceRaw?: string;
 }
 
@@ -21,6 +22,7 @@ export const BookChart: React.FC<BookChartProps> = ({
   klines,
   depth,
   tokenDecimals,
+  quoteDecimals = 8,
   lastPriceRaw,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -46,9 +48,9 @@ export const BookChart: React.FC<BookChartProps> = ({
       ctx.clearRect(0, 0, W, H);
 
       if (mode === "depth") {
-        drawDepth(ctx, W, H, depth, tokenDecimals, lastPriceRaw);
+        drawDepth(ctx, W, H, depth, tokenDecimals, quoteDecimals, lastPriceRaw);
       } else {
-        drawKlines(ctx, W, H, klines, tokenDecimals, lastPriceRaw);
+        drawKlines(ctx, W, H, klines, tokenDecimals, quoteDecimals, lastPriceRaw);
       }
     };
 
@@ -56,7 +58,7 @@ export const BookChart: React.FC<BookChartProps> = ({
     const ro = new ResizeObserver(draw);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [mode, klines, depth, tokenDecimals, lastPriceRaw]);
+  }, [mode, klines, depth, tokenDecimals, quoteDecimals, lastPriceRaw]);
 
   return (
     <div className="bookChartCanvasBox" ref={wrapRef}>
@@ -93,6 +95,7 @@ function drawDepth(
   H: number,
   depth: OrderbookDepthSnapshot | null,
   tokenDecimals: number,
+  quoteDecimals: number,
   lastPriceRaw?: string
 ) {
   const bids = depth?.bids || [];
@@ -180,7 +183,8 @@ function drawDepth(
 
   const midHuman = rawPriceToHumanNumber(
     lastPriceRaw || depth?.bestBid || depth?.bestAsk,
-    tokenDecimals
+    tokenDecimals,
+    quoteDecimals
   );
   if (midHuman > 0) {
     ctx.textAlign = "center";
@@ -196,6 +200,7 @@ function drawKlines(
   H: number,
   klines: OrderbookKlineBar[],
   tokenDecimals: number,
+  quoteDecimals: number,
   lastPriceRaw?: string
 ) {
   if (!klines || klines.length === 0) {
@@ -205,10 +210,10 @@ function drawKlines(
 
   const parsed = klines
     .map((k) => ({
-      o: rawPriceToHumanNumber(k.open, tokenDecimals),
-      h: rawPriceToHumanNumber(k.high, tokenDecimals),
-      l: rawPriceToHumanNumber(k.low, tokenDecimals),
-      c: rawPriceToHumanNumber(k.close, tokenDecimals),
+      o: rawPriceToHumanNumber(k.open, tokenDecimals, quoteDecimals),
+      h: rawPriceToHumanNumber(k.high, tokenDecimals, quoteDecimals),
+      l: rawPriceToHumanNumber(k.low, tokenDecimals, quoteDecimals),
+      c: rawPriceToHumanNumber(k.close, tokenDecimals, quoteDecimals),
       v: Math.max(0, Number(k.volumeToken || 0)),
     }))
     .filter((k) => k.h > 0 && k.l > 0);
@@ -241,7 +246,7 @@ function drawKlines(
   const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * priceH;
 
   const lastClose =
-    rawPriceToHumanNumber(lastPriceRaw, tokenDecimals) ||
+    rawPriceToHumanNumber(lastPriceRaw, tokenDecimals, quoteDecimals) ||
     parsed[parsed.length - 1].c;
   const ly = Math.max(padT + 9, Math.min(padT + priceH - 9, yOf(lastClose)));
 

@@ -1,10 +1,116 @@
+import type { OrderbookPairSummary } from "@/services/orderbookApi";
 import { formatRawAmount, getMvcExplorerTxUrl, getTokenAccentColor, parseAmountToRaw, pow10BigInt, shortHash } from "@/pages/swap/utils";
 
 export { formatRawAmount, getMvcExplorerTxUrl, getTokenAccentColor, parseAmountToRaw, pow10BigInt, shortHash };
 
 export const ORDER_ASK_V2_CODEHASH = "2704a8071b898b895b6d7bac3158959cea17c6d7";
 export const ORDER_BID_V2_CODEHASH = "fdf3bc81875c241e4bb58c54fe3272ad6bbccebc";
+export const ORDER_TOKEN_V2_CODEHASH = "****************************************";
 export const SPACE_DECIMALS = 8;
+
+export interface FeaturedOrderbookToken {
+  symbol: string;
+  name: string;
+  codeHash: string;
+  tokenID: string;
+  decimals: number;
+}
+
+export const FEATURED_ORDERBOOK_TOKENS: FeaturedOrderbookToken[] = [
+  {
+    symbol: "WBTC",
+    name: "Wrapped-Bitcoin",
+    codeHash: "c9cc7bbd1010b44873959a8b1a2bcedeb62302b7",
+    tokenID: "2ee1af1ae2d3605f08894c17358c99f1fc4c1325",
+    decimals: 8,
+  },
+  {
+    symbol: "METAID",
+    name: "MetaID",
+    codeHash: "c9cc7bbd1010b44873959a8b1a2bcedeb62302b7",
+    tokenID: "28a481ecdae9499a599a9457ae70b5cf234ef417",
+    decimals: 8,
+  },
+  {
+    symbol: "MC",
+    name: "MetaCoin",
+    codeHash: "a2421f1e90c6048c36745edd44fad682e8644693",
+    tokenID: "07e4c5a9f866164108de005be81d40ccbd2e964c",
+    decimals: 8,
+  },
+];
+
+const FEATURED_TOKEN_MAP = new Map<string, FeaturedOrderbookToken>(
+  FEATURED_ORDERBOOK_TOKENS.map((t) => [`${t.codeHash}:${t.tokenID}`.toLowerCase(), t])
+);
+
+export function lookupFeaturedToken(
+  codeHash?: string,
+  tokenID?: string
+): FeaturedOrderbookToken | undefined {
+  if (!codeHash || !tokenID) return undefined;
+  return FEATURED_TOKEN_MAP.get(`${codeHash}:${tokenID}`.toLowerCase());
+}
+
+function makePresetPair(
+  base: FeaturedOrderbookToken,
+  quote?: FeaturedOrderbookToken
+): OrderbookPairSummary {
+  if (quote) {
+    return {
+      pairKey: `${base.codeHash}:${base.tokenID}/${quote.codeHash}:${quote.tokenID}`.toLowerCase(),
+      isTokenPair: true,
+      tokenCodeHash: base.codeHash,
+      tokenID: base.tokenID,
+      symbol: base.symbol,
+      decimals: base.decimals,
+      quoteTokenCodeHash: quote.codeHash,
+      quoteTokenID: quote.tokenID,
+      quoteSymbol: quote.symbol,
+      quoteDecimals: quote.decimals,
+      bestBid: "",
+      bestAsk: "",
+      lastPrice: "",
+      change24hPct: "0",
+      volume24hToken: 0,
+      volume24hSats: 0,
+      askCount: 0,
+      bidCount: 0,
+    };
+  }
+  return {
+    pairKey: `${base.codeHash}:${base.tokenID}`.toLowerCase(),
+    isTokenPair: false,
+    tokenCodeHash: base.codeHash,
+    tokenID: base.tokenID,
+    symbol: base.symbol,
+    decimals: base.decimals,
+    quoteSymbol: "SPACE",
+    quoteDecimals: SPACE_DECIMALS,
+    bestBid: "",
+    bestAsk: "",
+    lastPrice: "",
+    change24hPct: "0",
+    volume24hToken: 0,
+    volume24hSats: 0,
+    askCount: 0,
+    bidCount: 0,
+  };
+}
+
+const [TK_WBTC, TK_METAID, TK_MC] = FEATURED_ORDERBOOK_TOKENS;
+
+export const DEFAULT_ORDERBOOK_PAIRS: OrderbookPairSummary[] = [
+  makePresetPair(TK_WBTC),            // WBTC / SPACE
+  makePresetPair(TK_METAID, TK_WBTC), // METAID / WBTC
+  makePresetPair(TK_MC, TK_WBTC),     // MC / WBTC
+  makePresetPair(TK_METAID),          // METAID / SPACE
+  makePresetPair(TK_MC),              // MC / SPACE
+];
+
+export function isTokenPairKey(pairKey: string | undefined): boolean {
+  return Boolean(pairKey && pairKey.includes("/"));
+}
 
 function gcdBigInt(a: bigint, b: bigint): bigint {
   let x = a < BigInt(0) ? -a : a;
@@ -29,7 +135,8 @@ function gcdBigInt(a: bigint, b: bigint): bigint {
  */
 export function humanPriceToContractFraction(
   humanPriceStr: string,
-  tokenDecimals: number
+  tokenDecimals: number,
+  quoteDecimals: number = SPACE_DECIMALS
 ): { priceNum: string; priceDen: string } | null {
   const cleaned = (humanPriceStr || "").trim().replace(/,/g, "");
   if (!cleaned || !/^\d*(\.\d*)?$/.test(cleaned)) return null;
@@ -41,7 +148,7 @@ export function humanPriceToContractFraction(
   let num = BigInt(digits);
   let den = pow10BigInt(fracClean.length);
 
-  const expDelta = SPACE_DECIMALS - tokenDecimals;
+  const expDelta = quoteDecimals - tokenDecimals;
   if (expDelta > 0) {
     num *= pow10BigInt(expDelta);
   } else if (expDelta < 0) {
@@ -60,17 +167,18 @@ export function humanPriceToContractFraction(
 }
 
 /**
- * Convert raw-unit price string (sats per 1 token raw unit, as returned by Go backend `price`)
- * into human SPACE per 1 human Token.
+ * Convert raw-unit price string (quoteRaw per 1 baseRaw, as returned by Go backend `price`)
+ * into human Quote per 1 human Base Token.
  */
 export function formatHumanPriceFromRaw(
   rawPriceStr: string | undefined,
-  tokenDecimals: number
+  tokenDecimals: number,
+  quoteDecimals: number = SPACE_DECIMALS
 ): string {
   if (!rawPriceStr) return "—";
   const raw = Number(rawPriceStr);
   if (!Number.isFinite(raw) || raw <= 0) return "—";
-  const human = raw * Math.pow(10, tokenDecimals - SPACE_DECIMALS);
+  const human = raw * Math.pow(10, tokenDecimals - quoteDecimals);
   return formatHumanPriceNumber(human);
 }
 
@@ -85,11 +193,12 @@ export function formatHumanPriceNumber(human: number): string {
 
 export function rawPriceToHumanNumber(
   rawPriceStr: string | undefined,
-  tokenDecimals: number
+  tokenDecimals: number,
+  quoteDecimals: number = SPACE_DECIMALS
 ): number {
   const raw = Number(rawPriceStr || "0");
   if (!Number.isFinite(raw) || raw <= 0) return 0;
-  return raw * Math.pow(10, tokenDecimals - SPACE_DECIMALS);
+  return raw * Math.pow(10, tokenDecimals - quoteDecimals);
 }
 
 export function formatSpreadPct(

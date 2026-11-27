@@ -11,6 +11,7 @@ export default defineConfig({
     { path: "/swap/:poolId", component: "swap" },
     { path: "/book", component: "book" },
     { path: "/book/:pair", component: "book" },
+    { path: "/book/:pair/:quote", component: "book" },
     { path: "/sale", component: "sale" },
     { path: "/order", component: "detail" },
     { path: "/history", component: "history" },
