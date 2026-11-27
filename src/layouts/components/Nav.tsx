@@ -9,6 +9,8 @@ import inscribe2 from "@/assets/Inscribe2.svg";
 import launch from "@/assets/launch.svg";
 import swap1 from "@/assets/swap1.svg";
 import swap2 from "@/assets/swap2.svg";
+import book1 from "@/assets/book1.svg";
+import book2 from "@/assets/book2.svg";
 import Trans from "@/components/Trans";
 type MenuItem = Required<MenuProps>["items"][number];
 
@@ -32,7 +34,13 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
-  // Hidden from navigation until Swap is ready for public launch; direct /swap route remains accessible.
+  // Hidden from navigation until Book / Swap are ready for public launch; direct /book and /swap routes remain accessible.
+  // {
+  //   label: "Book",
+  //   key: "/book",
+  //   icon: book2,
+  //   activeIvon: book1,
+  // },
   // {
   //   label: "Swap",
   //   key: "/swap",
@@ -44,7 +52,9 @@ export default () => {
   const location = useLocation();
   const path = location.pathname;
   const isItemActive = (key: string) =>
-    path === key || (key === "/swap" && path.startsWith("/swap/"));
+    path === key ||
+    (key === "/swap" && path.startsWith("/swap/")) ||
+    (key === "/book" && path.startsWith("/book/"));
   const onClick = (key: string) => {
     history.push(key);
   };

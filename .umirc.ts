@@ -9,6 +9,8 @@ export default defineConfig({
     { path: "/launch", component: "launch" },
     { path: "/swap", component: "swap" },
     { path: "/swap/:poolId", component: "swap" },
+    { path: "/book", component: "book" },
+    { path: "/book/:pair", component: "book" },
     { path: "/sale", component: "sale" },
     { path: "/order", component: "detail" },
     { path: "/history", component: "history" },
@@ -45,5 +47,6 @@ export default defineConfig({
   define: {
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
     "process.env.METAID_SWAP_API_BASE": process.env.METAID_SWAP_API_BASE,
+    "process.env.METAID_ORDERBOOK_API_BASE": process.env.METAID_ORDERBOOK_API_BASE,
   },
 });

@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MetaID.market — Book · Direction 1: Pro Exchange Desk</title>
+<style>
+  :root {
+    --bg: #000000;
+    --panel: #0b0c0a;
+    --panel-2: #111310;
+    --panel-3: #171a15;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --lime: #d4f66b;
+    --lime-hover: #e2fa95;
+    --lime-dim: rgba(212, 246, 107, 0.10);
+    --lime-line: rgba(212, 246, 107, 0.34);
+    --bid: #3ddc84;
+    --bid-bg: rgba(61, 220, 132, 0.14);
+    --bid-bar: rgba(61, 220, 132, 0.16);
+    --ask: #f24e4e;
+    --ask-bg: rgba(242, 78, 78, 0.14);
+    --ask-bar: rgba(242, 78, 78, 0.16);
+    --warn: #f59e0b;
+    --text-1: #f4f6f0;
+    --text-2: rgba(244, 246, 240, 0.68);
+    --text-3: rgba(244, 246, 240, 0.40);
+    --font-sans: "HarmonyOS Sans", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  input { font-family: inherit; }
+
+  /* Global Header */
+  .header {
+    position: sticky; top: 0; z-index: 100;
+    height: 54px; padding: 0 20px;
+    background: rgba(0, 0, 0, 0.92);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .h-left { display: flex; align-items: center; gap: 32px; }
+  .logo-wrap { display: flex; align-items: center; gap: 10px; }
+  .navs { display: flex; align-items: center; gap: 24px; }
+  .nav {
+    font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.72);
+    cursor: pointer; transition: color .15s; position: relative; padding: 4px 0;
+  }
+  .nav:hover { color: #fff; }
+  .nav.launch {
+    background: linear-gradient(90deg, #ff0f57 5%, #ff6224 108%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .nav.active { color: var(--lime); }
+  .nav.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -14px;
+    height: 2px; background: var(--lime); box-shadow: 0 0 8px var(--lime);
+  }
+  .h-right { display: flex; align-items: center; gap: 10px; }
+  .ws-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 6px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-2);
+  }
+  .dot-live {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--lime);
+    box-shadow: 0 0 8px var(--lime);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+  .lang-btn {
+    padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text-2); font-size: 11.5px; font-weight: 600;
+  }
+  .lang-btn:hover { border-color: var(--line-strong); color: var(--text-1); }
+  .wallet-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 6px;
+    background: var(--panel-2); border: 1px solid var(--lime-line);
+    font-size: 12px; font-weight: 600; color: var(--text-1);
+  }
+  .wallet-pill .bal { font-family: var(--font-mono); color: var(--lime); font-size: 11.5px; }
+
+  /* Ticker Bar */
+  .ticker-bar {
+    height: 52px; padding: 0 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    overflow-x: auto;
+  }
+  .ticker-left { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
+  .pair-selector {
+    position: relative; display: flex; align-items: center; gap: 10px;
+    padding: 6px 12px 6px 8px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line-strong);
+    cursor: pointer; user-select: none;
+  }
+  .pair-selector:hover { border-color: var(--lime-line); }
+  .pair-icons { display: flex; align-items: center; }
+  .tk-ico {
+    width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 9.5px; font-weight: 800; color: #000;
+  }
+  .pair-icons > :last-child { margin-left: -6px; border: 2px solid var(--panel-2); }
+  .pair-name { font-size: 14.5px; font-weight: 800; letter-spacing: -0.01em; }
+  .pair-sub { font-size: 10.5px; color: var(--text-3); font-family: var(--font-mono); }
+
+  .pair-menu {
+    position: absolute; top: calc(100% + 6px); left: 0; width: 320px;
+    background: #121410; border: 1px solid var(--line-strong); border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.8); z-index: 200; padding: 6px;
+    display: none;
+  }
+  .pair-menu.open { display: block; }
+  .pm-item {
+    display: grid; grid-template-columns: 1.3fr 1fr 0.7fr; align-items: center;
+    padding: 9px 10px; border-radius: 7px; cursor: pointer;
+    font-family: var(--font-mono); font-size: 11.5px;
+  }
+  .pm-item:hover, .pm-item.active { background: var(--panel-3); }
+  .pm-item.active { outline: 1px solid var(--lime-line); }
+
+  .price-hero { display: flex; flex-direction: column; }
+  .price-hero .val {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 18px; font-weight: 700; color: var(--bid); line-height: 1.1;
+  }
+  .price-hero .sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+
+  .ticker-stats { display: flex; align-items: center; gap: 22px; }
+  .t-stat { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+  .t-stat .k { font-size: 10.5px; color: var(--text-3); }
+  .t-stat .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: var(--text-1); }
+  .t-stat .v.up { color: var(--bid); }
+  .t-stat .v.dn { color: var(--ask); }
+
+  .contract-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 6px;
+    background: var(--lime-dim); border: 1px solid var(--lime-line);
+    color: var(--lime); font-family: var(--font-mono); font-size: 11px; white-space: nowrap;
+  }
+
+  /* 3-Column Pro Trading Desk Grid */
+  .desk-grid {
+    display: grid;
+    grid-template-columns: minmax(520px, 1fr) 292px 324px;
+    grid-template-rows: 468px minmax(250px, auto);
+    gap: 1px;
+    background: var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .pane {
+    background: var(--panel);
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+  }
+  .pane-chart { grid-column: 1 / 2; grid-row: 1 / 2; }
+  .pane-book  { grid-column: 2 / 3; grid-row: 1 / 3; }
+  .pane-trade { grid-column: 3 / 4; grid-row: 1 / 3; }
+  .pane-orders{ grid-column: 1 / 2; grid-row: 2 / 3; }
+
+  /* Pane Headers & Tabs */
+  .pane-head {
+    height: 38px; padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-shrink: 0;
+  }
+  .tab-row { display: flex; align-items: center; gap: 4px; height: 100%; }
+  .p-tab {
+    height: 100%; padding: 0 10px; background: none; border: none;
+    color: var(--text-3); font-size: 12px; font-weight: 700;
+    position: relative; transition: color .15s;
+  }
+  .p-tab:hover { color: var(--text-2); }
+  .p-tab.active { color: var(--text-1); }
+  .p-tab.active::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: 0;
+    height: 2px; background: var(--lime);
+  }
+  .tf-group { display: flex; align-items: center; gap: 2px; }
+  .tf-btn {
+    padding: 3px 7px; border-radius: 4px; border: none; background: transparent;
+    color: var(--text-3); font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  }
+  .tf-btn:hover { color: var(--text-1); background: var(--panel-2); }
+  .tf-btn.active { color: var(--lime); background: var(--lime-dim); }
+
+  /* Chart Canvas Area */
+  .chart-wrap {
+    flex: 1; position: relative; padding: 6px 8px 4px;
+    background: radial-gradient(circle at 50% 0%, rgba(212,246,107,0.03), transparent 60%), var(--panel);
+  }
+  .chart-wrap canvas { width: 100%; height: 100%; display: block; }
+  .chart-ohlc {
+    position: absolute; top: 8px; left: 12px; pointer-events: none;
+    display: flex; align-items: center; gap: 12px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-3);
+    background: rgba(11,12,10,0.72); padding: 3px 8px; border-radius: 4px;
+  }
+  .chart-ohlc b { color: var(--text-1); font-weight: 600; }
+
+  /* Order Book Column */
+  .ob-toolbar {
+    padding: 7px 10px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ob-modes { display: flex; gap: 4px; }
+  .ob-mode {
+    width: 24px; height: 22px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--panel-2); display: inline-flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px; padding: 3px;
+  }
+  .ob-mode.active { border-color: var(--lime-line); background: var(--lime-dim); }
+  .ob-mode span { display: block; width: 12px; height: 2px; border-radius: 1px; }
+  .prec-select {
+    background: var(--panel-2); color: var(--text-1);
+    border: 1px solid var(--line); border-radius: 5px;
+    padding: 3px 8px; font-family: var(--font-mono); font-size: 11px; outline: none;
+  }
+  .ob-cols {
+    display: grid; grid-template-columns: 1.05fr 0.95fr 0.9fr;
+    padding: 6px 10px; font-size: 10.5px; color: var(--text-3);
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .ob-cols span:not(:first-child) { text-align: right; }
+
+  .ob-list {
+    display: flex; flex-direction: column;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  }
+  .ob-asks { justify-content: flex-end; }
+  .ob-row {
+    position: relative; height: 23px; padding: 0 10px;
+    display: grid; grid-template-columns: 1.05fr 0.95fr 0.9fr; align-items: center;
+    font-size: 11.5px; cursor: pointer; transition: background .1s;
+    overflow: hidden;
+  }
+  .ob-row:hover { background: rgba(255,255,255,0.06); }
+  .ob-row .depth-bar {
+    position: absolute; top: 1px; bottom: 1px; right: 0; pointer-events: none;
+    transition: width .2s ease;
+  }
+  .ob-row.ask .depth-bar { background: var(--ask-bar); }
+  .ob-row.bid .depth-bar { background: var(--bid-bar); }
+  .ob-row span { position: relative; z-index: 1; }
+  .ob-row span:not(:first-child) { text-align: right; }
+  .ob-row.ask .p { color: var(--ask); font-weight: 600; }
+  .ob-row.bid .p { color: var(--bid); font-weight: 600; }
+  .ob-row .sz { color: var(--text-1); }
+  .ob-row .tot { color: var(--text-2); }
+  .utxo-tag {
+    display: inline-block; margin-left: 4px; font-size: 9.5px;
+    color: var(--text-3); background: rgba(255,255,255,0.06);
+    padding: 0 3px; border-radius: 3px; vertical-align: middle;
+  }
+  .ob-row.locked::before {
+    content: ""; position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
+    width: 4px; height: 4px; border-radius: 50%; background: var(--warn);
+  }
+
+  .ob-spread {
+    padding: 8px 10px; margin: 2px 0;
+    background: var(--panel-2);
+    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--font-mono);
+  }
+  .ob-spread .mid { font-size: 15px; font-weight: 700; color: var(--bid); }
+  .ob-spread .sp { font-size: 10.5px; color: var(--text-3); }
+
+  /* Recent Trades Feed */
+  .trades-list {
+    flex: 1; overflow-y: auto;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  }
+  .tr-row {
+    display: grid; grid-template-columns: 1.05fr 0.9fr 0.85fr;
+    padding: 4px 10px; font-size: 11.5px;
+    border-bottom: 1px solid rgba(255,255,255,0.025);
+  }
+  .tr-row span:not(:first-child) { text-align: right; }
+  .tr-row .buy { color: var(--bid); }
+  .tr-row .sell { color: var(--ask); }
+  .tr-row .tm { color: var(--text-3); font-size: 10.5px; }
+  .badge-0c {
+    font-size: 9px; padding: 1px 4px; border-radius: 3px; margin-left: 4px;
+    background: var(--lime-dim); color: var(--lime); border: 1px solid var(--lime-line);
+    white-space: nowrap; display: inline-block;
+  }
+
+  /* Execution Form (Right Column) */
+  .exec-body { padding: 12px; display: flex; flex-direction: column; gap: 11px; flex: 1; }
+  .side-switch {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    background: var(--panel-2); padding: 3px; border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  .side-btn {
+    height: 34px; border-radius: 6px; border: none; background: transparent;
+    color: var(--text-2); font-size: 13px; font-weight: 800; transition: all .15s;
+  }
+  .side-btn.active.buy { background: var(--lime); color: #000; }
+  .side-btn.active.sell { background: var(--ask); color: #fff; }
+
+  .otype-row {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--line); padding-bottom: 8px;
+  }
+  .otype-tabs { display: flex; gap: 14px; }
+  .otype-tab {
+    background: none; border: none; color: var(--text-3);
+    font-size: 12.5px; font-weight: 700; padding: 2px 0; position: relative;
+  }
+  .otype-tab.active { color: var(--lime); }
+  .fee-pill {
+    font-family: var(--font-mono); font-size: 10.5px;
+    padding: 2px 7px; border-radius: 999px;
+    background: var(--lime-dim); color: var(--lime); border: 1px solid var(--lime-line);
+  }
+  .fee-pill.taker {
+    background: rgba(255,255,255,0.06); color: var(--text-2); border-color: var(--line);
+  }
+
+  .avail-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11.5px; color: var(--text-3);
+  }
+  .avail-row b { font-family: var(--font-mono); color: var(--text-1); font-weight: 600; }
+
+  .field-box {
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    transition: border-color .15s;
+  }
+  .field-box:focus-within { border-color: var(--lime-line); }
+  .field-lbl { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+  .field-in {
+    width: 100%; text-align: right; background: none; border: none; outline: none;
+    color: var(--text-1); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 14px; font-weight: 700;
+  }
+  .field-unit { font-family: var(--font-mono); font-size: 11px; color: var(--text-2); white-space: nowrap; }
+  .bbo-btn {
+    padding: 2px 6px; border-radius: 4px; border: 1px solid var(--lime-line);
+    background: var(--lime-dim); color: var(--lime); font-family: var(--font-mono);
+    font-size: 10px; font-weight: 700;
+  }
+
+  .pct-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .pct-btn {
+    padding: 5px 0; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text-2);
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  }
+  .pct-btn:hover, .pct-btn.active { border-color: var(--lime-line); color: var(--lime); background: var(--lime-dim); }
+
+  /* Smart Order Router Preview Box */
+  .router-box {
+    background: #0e100d; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .rb-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; font-weight: 700; color: var(--text-2);
+  }
+  .rb-tag {
+    font-family: var(--font-mono); font-size: 10px; color: var(--lime);
+    background: var(--lime-dim); padding: 1px 6px; border-radius: 4px;
+  }
+  .rb-leg {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-2);
+    padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,0.03);
+  }
+  .rb-leg .part {
+    color: var(--warn); font-size: 10px; border: 1px solid rgba(245,158,11,0.35);
+    padding: 0 4px; border-radius: 3px;
+  }
+  .rb-leg .full {
+    color: var(--bid); font-size: 10px; border: 1px solid rgba(61,220,132,0.35);
+    padding: 0 4px; border-radius: 3px;
+  }
+
+  .summary-kv { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
+  .sk-row { display: flex; justify-content: space-between; color: var(--text-3); }
+  .sk-row b { font-family: var(--font-mono); color: var(--text-1); font-weight: 600; }
+
+  .cta-submit {
+    width: 100%; height: 42px; border-radius: 8px; border: none;
+    font-size: 13.5px; font-weight: 800; letter-spacing: 0.01em;
+    transition: transform .1s, filter .15s;
+  }
+  .cta-submit.buy { background: var(--lime); color: #000; }
+  .cta-submit.sell { background: var(--ask); color: #fff; }
+  .cta-submit:hover { filter: brightness(1.06); }
+  .cta-submit:active { transform: scale(0.99); }
+
+  .proto-proof {
+    margin-top: auto;
+    padding: 9px 10px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    font-size: 11px; color: var(--text-3); display: flex; flex-direction: column; gap: 4px;
+  }
+  .proto-proof .top { display: flex; justify-content: space-between; color: var(--text-2); font-weight: 600; }
+  .proto-proof code { font-family: var(--font-mono); font-size: 10.5px; color: var(--lime); }
+
+  /* Bottom Orders Table */
+  .orders-table-wrap { flex: 1; overflow: auto; }
+  table.o-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  table.o-table th {
+    text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 600;
+    color: var(--text-3); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--panel);
+  }
+  table.o-table td {
+    padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    vertical-align: middle;
+  }
+  table.o-table tr:hover td { background: rgba(255,255,255,0.025); }
+  .side-chip {
+    display: inline-block; padding: 2px 7px; border-radius: 4px;
+    font-size: 10.5px; font-weight: 700; font-family: var(--font-sans); white-space: nowrap;
+  }
+  .side-chip.ask { background: var(--ask-bg); color: var(--ask); }
+  .side-chip.bid { background: var(--bid-bg); color: var(--bid); }
+  .fill-bar-wrap { display: flex; align-items: center; gap: 7px; min-width: 115px; }
+  .fill-bar { flex: 1; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .fill-bar > i { display: block; height: 100%; background: var(--lime); border-radius: 99px; }
+  .cancel-btn {
+    padding: 4px 10px; border-radius: 5px; white-space: nowrap;
+    border: 1px solid rgba(242,78,78,0.4); background: rgba(242,78,78,0.1);
+    color: #ff7a7a; font-size: 11px; font-weight: 700;
+  }
+  .cancel-btn:hover { background: rgba(242,78,78,0.22); }
+
+  /* Prototype Footer Strip */
+  .proto-footer {
+    height: 30px; padding: 0 16px; background: #060706;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3);
+  }
+
+  /* Metalet 2-Step Signing Modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+    backdrop-filter: blur(8px); z-index: 500;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    width: 450px; max-width: 100%; background: #10120f;
+    border: 1px solid var(--line-strong); border-radius: 14px;
+    padding: 20px; box-shadow: 0 24px 64px rgba(0,0,0,0.85);
+  }
+  .m-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .m-title { font-size: 15.5px; font-weight: 800; }
+  .m-close { background: none; border: none; color: var(--text-2); font-size: 20px; }
+  .m-lock-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; border-radius: 8px; margin-bottom: 12px;
+    background: rgba(245,158,11,0.10); border: 1px solid rgba(245,158,11,0.32);
+    color: #fbbf24; font-family: var(--font-mono); font-size: 11.5px;
+  }
+  .step-item {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 11px; border-radius: 9px; margin-bottom: 8px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    transition: all .2s;
+  }
+  .step-item.active { border-color: var(--lime-line); background: var(--lime-dim); }
+  .step-item.done { border-color: rgba(61,220,132,0.35); background: rgba(61,220,132,0.08); }
+  .step-num {
+    width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--panel-3); font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+  }
+  .step-item.active .step-num { background: var(--lime); color: #000; }
+  .step-item.done .step-num { background: var(--bid); color: #000; }
+  .m-tx-out {
+    display: none; margin: 10px 0; padding: 10px; border-radius: 8px;
+    background: var(--lime-dim); border: 1px solid var(--lime-line);
+    font-family: var(--font-mono); font-size: 11px; color: var(--lime); word-break: break-all;
+  }
+  .m-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .m-btn {
+    flex: 1; height: 38px; border-radius: 8px; border: none; font-size: 13px; font-weight: 800;
+  }
+  .m-btn.pri { background: var(--lime); color: #000; }
+  .m-btn.sec { background: var(--panel-3); color: var(--text-2); border: 1px solid var(--line); }
+
+  @media (max-width: 1180px) {
+    .desk-grid {
+      grid-template-columns: 1fr 290px;
+      grid-template-rows: 420px auto auto;
+    }
+    .pane-chart { grid-column: 1 / 2; grid-row: 1 / 2; }
+    .pane-book  { grid-column: 2 / 3; grid-row: 1 / 2; }
+    .pane-trade { grid-column: 2 / 3; grid-row: 2 / 3; }
+    .pane-orders{ grid-column: 1 / 2; grid-row: 2 / 3; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="h-left">
+    <div class="logo-wrap">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" width="88" height="38" viewBox="0 0 100 44"><path d="M47.9409,12L43.4911,12.555556L43.4911,23.4444Q43.4911,25.1384,44.1477,26.6888Q44.7811,28.1847,45.9348,29.337Q47.0885,30.4893,48.5862,31.122Q50.1385,31.7778,51.8345,31.7778L51.8345,27.3333Q51.0408,27.3333,50.3196,27.0286Q49.6213,26.7336,49.0813,26.1943Q48.5413,25.655,48.2459,24.9575Q47.9409,24.2371,47.9409,23.4444L47.9409,19.55556L51.8345,19.55556L51.8345,15.11111L47.9409,15.11111L47.9409,12ZM12.9129,30.1111L17.0052,22.2708L17.688,31.7156L22.1262,31.3955L20.8647,13.94444L16.333,13.94444L11.0631,24.0409L5.79322,13.94444L1.26153,13.94444L0,31.3955L4.43825,31.7156L5.12101,22.2708L9.21332,30.1111L12.9129,30.1111ZM29.2295,31.3442Q30.7818,32,32.4778,32Q34.5133,32,36.3756,31.2132Q38.1605,30.4592,39.5385,29.0899L35.9747,26.3215Q35.3686,26.813,34.6422,27.1199Q33.6109,27.5556,32.4778,27.5556Q31.6842,27.5556,30.9629,27.2509Q30.2646,26.9558,29.7246,26.4165Q29.1847,25.8772,28.8893,25.1797Q28.8515,25.0904,28.8183,25L40.8212,25L40.8212,22.3333Q40.8212,20.62963,40.1554,19.10227Q39.5127,17.62776,38.3364,16.51194Q37.1809,15.41573,35.6758,14.82276Q34.1516,14.22222,32.4778,14.22222Q30.804,14.22222,29.2798,14.82276Q27.7748,15.41573,26.6192,16.51194Q25.4429,17.62776,24.8002,19.10227Q24.1344,20.62963,24.1344,22.3333L24.1344,23.6667Q24.1344,25.3606,24.791,26.9111Q25.4245,28.4069,26.5781,29.5592Q27.7318,30.7115,29.2295,31.3442ZM69.0775,15.11111L61.9578,15.11111Q60.2618,15.11111,58.7095,15.7669Q57.2118,16.3996,56.0581,17.55189Q54.9044,18.70418,54.271,20.20005Q53.6144,21.75051,53.6144,23.4444Q53.6144,25.1384,54.271,26.6888Q54.9044,28.1847,56.0581,29.337Q57.2118,30.4893,58.7095,31.122Q60.2618,31.7778,61.9578,31.7778L69.0775,31.7778L69.0775,15.11111ZM81.5369,15.11111L88.6566,15.11111Q90.3526,15.11111,91.9049,15.7669Q93.4026,16.3996,94.5563,17.55189Q95.71,18.70418,96.3434,20.20005Q97,21.75051,97,23.4444Q97,25.1384,96.3434,26.6888Q95.71,28.1847,94.5563,29.337Q93.4026,30.4893,91.9049,31.122Q90.3526,31.7778,88.6566,31.7778L81.5369,31.7778L81.5369,15.11111ZM72.7486,15.22222L77.8658,15.22222L77.8658,31.6667L72.7486,31.6667L72.7486,15.22222ZM36.0755,20.8764Q36.1023,20.93777,36.1266,21L28.829,21Q28.8534,20.93777,28.8801,20.8764Q29.1623,20.22907,29.6836,19.73454Q30.2121,19.23317,30.9126,18.95716Q31.65,18.66667,32.4778,18.66667Q33.3056,18.66667,34.043,18.95716Q34.7435,19.23317,35.272,19.73454Q35.7933,20.22907,36.0755,20.8764ZM61.9578,27.3333L64.6277,27.3333L64.6277,19.55556L61.9578,19.55556Q61.1641,19.55556,60.4429,19.86025Q59.7446,20.15526,59.2046,20.69458Q58.6646,21.2339,58.3693,21.93139Q58.0642,22.6518,58.0642,23.4444Q58.0642,24.2371,58.3693,24.9575Q58.6646,25.655,59.2046,26.1943Q59.7446,26.7336,60.4429,27.0286Q61.1642,27.3333,61.9578,27.3333ZM88.6566,27.3333L85.9867,27.3333L85.9867,19.55556L88.6566,19.55556Q89.4502,19.55556,90.1715,19.86025Q90.8698,20.15526,91.4098,20.69458Q91.9498,21.2339,92.2451,21.93139Q92.5502,22.6518,92.5502,23.4444Q92.5502,24.2371,92.2451,24.9575Q91.9498,25.655,91.4098,26.1943Q90.8698,26.7336,90.1715,27.0286Q89.4502,27.3333,88.6566,27.3333Z" fill-rule="evenodd" fill="#FFFFFF"/></svg>
+    </div>
+    <nav class="navs">
+      <div class="nav">Market</div>
+      <div class="nav">Inscribe</div>
+      <div class="nav launch">Launch Me</div>
+      <div class="nav active">Book</div>
+    </nav>
+  </div>
+  <div class="h-right">
+    <div class="ws-badge"><span class="dot-live"></span><span id="wsLabel">WS 0-conf · Seq #48,912</span></div>
+    <button class="lang-btn" id="langToggle">EN / 中文</button>
+    <div class="wallet-pill">
+      <img id="hdrMvcIco" class="tk-ico" style="width:18px;height:18px" alt="MVC" />
+      <span>1M8k…9qF2</span>
+      <span class="bal">14.2850 SPACE</span>
+    </div>
+  </div>
+</header>
+
+<!-- TICKER BAR -->
+<section class="ticker-bar">
+  <div class="ticker-left">
+    <div class="pair-selector" id="pairToggle">
+      <div class="pair-icons" id="tkPairIcons"></div>
+      <div>
+        <div class="pair-name" id="tkPairName">MVST / SPACE</div>
+        <div class="pair-sub" id="tkPairCode">FT · Orderbook V2</div>
+      </div>
+      <span style="color:var(--text-3);font-size:10px;margin-left:2px;">▼</span>
+      <div class="pair-menu" id="pairMenu"></div>
+    </div>
+
+    <div class="price-hero">
+      <div class="val" id="tkLast">0.00014820</div>
+      <div class="sub" id="tkSats">14,820 sats / MVST</div>
+    </div>
+
+    <div class="ticker-stats">
+      <div class="t-stat"><span class="k" data-i18n="chg24">24H 涨跌</span><span class="v up" id="tkChg">+6.42%</span></div>
+      <div class="t-stat"><span class="k" data-i18n="high24">24H 最高</span><span class="v" id="tkHigh">0.00015380</span></div>
+      <div class="t-stat"><span class="k" data-i18n="low24">24H 最低</span><span class="v" id="tkLow">0.00013890</span></div>
+      <div class="t-stat"><span class="k" data-i18n="vol24">24H 成交量</span><span class="v" id="tkVol">142,850 MVST</span></div>
+      <div class="t-stat"><span class="k" data-i18n="utxoCnt">活跃挂单 UTXO</span><span class="v" id="tkOrders">24 Ask · 19 Bid</span></div>
+    </div>
+  </div>
+  <div class="contract-chip" title="Verified Mainnet MetaContract CodeHash">
+    <span>✓</span>
+    <span>AskV2: 2704a8… · BidV2: fdf3bc…</span>
+  </div>
+</section>
+
+<!-- 3-COLUMN PRO DESK -->
+<main class="desk-grid">
+
+  <!-- PANE 1: CHART / DEPTH -->
+  <section class="pane pane-chart">
+    <div class="pane-head">
+      <div class="tab-row">
+        <button class="p-tab active" data-chart-tab="kline" data-i18n="tabChart">K 线图</button>
+        <button class="p-tab" data-chart-tab="depth" data-i18n="tabDepth">深度图</button>
+      </div>
+      <div class="tf-group" id="tfGroup">
+        <button class="tf-btn" data-tf="1m">1m</button>
+        <button class="tf-btn" data-tf="5m">5m</button>
+        <button class="tf-btn active" data-tf="15m">15m</button>
+        <button class="tf-btn" data-tf="1h">1H</button>
+        <button class="tf-btn" data-tf="4h">4H</button>
+        <button class="tf-btn" data-tf="1d">1D</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-ohlc" id="chartOhlc">
+        <span>O <b id="oVal">0.00014650</b></span>
+        <span>H <b id="hVal" style="color:var(--bid)">0.00014940</b></span>
+        <span>L <b id="lVal" style="color:var(--ask)">0.00014590</b></span>
+        <span>C <b id="cVal">0.00014820</b></span>
+        <span>Vol <b id="vVal" style="color:var(--lime)">8,420</b></span>
+      </div>
+      <canvas id="mainChart"></canvas>
+    </div>
+  </section>
+
+  <!-- PANE 2: ORDERBOOK + RECENT TRADES -->
+  <section class="pane pane-book">
+    <div class="pane-head">
+      <div class="tab-row">
+        <button class="p-tab active" data-ob-tab="book" data-i18n="tabOb">订单簿</button>
+        <button class="p-tab" data-ob-tab="trades" data-i18n="tabTrades">最新成交</button>
+      </div>
+      <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)">L2 Aggregated</span>
+    </div>
+
+    <!-- Orderbook view -->
+    <div id="obBookView" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="ob-toolbar">
+        <div class="ob-modes">
+          <button class="ob-mode active" data-ob-mode="both" title="Asks + Bids">
+            <span style="background:var(--ask)"></span>
+            <span style="background:var(--bid)"></span>
+          </button>
+          <button class="ob-mode" data-ob-mode="asks" title="Asks Only">
+            <span style="background:var(--ask)"></span>
+            <span style="background:var(--ask)"></span>
+          </button>
+          <button class="ob-mode" data-ob-mode="bids" title="Bids Only">
+            <span style="background:var(--bid)"></span>
+            <span style="background:var(--bid)"></span>
+          </button>
+        </div>
+        <select class="prec-select" id="precSelect">
+          <option value="8">0.00000010</option>
+          <option value="7" selected>0.00000100</option>
+          <option value="6">0.00001000</option>
+        </select>
+      </div>
+
+      <div class="ob-cols">
+        <span data-i18n="colPrice">价格 (SPACE)</span>
+        <span id="obColSize">数量 (MVST)</span>
+        <span data-i18n="colTotal">累计 (SPACE)</span>
+      </div>
+
+      <div class="ob-list ob-asks" id="obAsks"></div>
+
+      <div class="ob-spread">
+        <span class="mid" id="obMid">0.00014820</span>
+        <span class="sp" id="obSpread">Spread 0.27%</span>
+      </div>
+
+      <div class="ob-list ob-bids" id="obBids"></div>
+    </div>
+
+    <!-- Trades view -->
+    <div id="obTradesView" style="display:none;flex-direction:column;flex:1;min-height:0;">
+      <div class="ob-cols">
+        <span data-i18n="colPrice">价格 (SPACE)</span>
+        <span id="trColSize">成交量</span>
+        <span data-i18n="colTime">时间</span>
+      </div>
+      <div class="trades-list" id="tradesList"></div>
+    </div>
+  </section>
+
+  <!-- PANE 3: ORDER EXECUTION PANEL -->
+  <section class="pane pane-trade">
+    <div class="pane-head">
+      <span style="font-weight:800;font-size:12.5px;" data-i18n="execTitle">交易下单</span>
+      <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--lime)">100% Non-Custodial</span>
+    </div>
+
+    <div class="exec-body">
+      <div class="side-switch">
+        <button class="side-btn buy active" id="btnBuy" data-i18n="buy">买入 Buy</button>
+        <button class="side-btn sell" id="btnSell" data-i18n="sell">卖出 Sell</button>
+      </div>
+
+      <div class="otype-row">
+        <div class="otype-tabs">
+          <button class="otype-tab active" data-otype="limit" data-i18n="limitOrder">限价挂单</button>
+          <button class="otype-tab" data-otype="market" data-i18n="marketOrder">市价扫单</button>
+        </div>
+        <span class="fee-pill" id="feePill">Maker 0% Fee</span>
+      </div>
+
+      <div class="avail-row">
+        <span data-i18n="avail">可用余额</span>
+        <b id="availBal">14.2850 SPACE</b>
+      </div>
+
+      <!-- Price Input (Hidden or readonly in Market mode) -->
+      <div class="field-box" id="priceBox">
+        <span class="field-lbl" data-i18n="priceLbl">委托价格</span>
+        <input class="field-in" id="inPrice" type="number" step="0.0000001" value="0.00014800" />
+        <button class="bbo-btn" id="bboBtn">BBO</button>
+        <span class="field-unit">SPACE</span>
+      </div>
+
+      <!-- Amount Input -->
+      <div class="field-box">
+        <span class="field-lbl" data-i18n="amtLbl">委托数量</span>
+        <input class="field-in" id="inAmount" type="number" step="10" value="4500" />
+        <span class="field-unit" id="amtUnit">MVST</span>
+      </div>
+
+      <div class="pct-row">
+        <button class="pct-btn" data-pct="25">25%</button>
+        <button class="pct-btn active" data-pct="50">50%</button>
+        <button class="pct-btn" data-pct="75">75%</button>
+        <button class="pct-btn" data-pct="100">100%</button>
+      </div>
+
+      <!-- Total SPACE -->
+      <div class="field-box" style="background:#0d0f0c;">
+        <span class="field-lbl" data-i18n="totLbl">交易总额</span>
+        <input class="field-in" id="inTotal" type="text" readonly value="0.666000" style="color:var(--lime)" />
+        <span class="field-unit">SPACE</span>
+      </div>
+
+      <!-- Smart Order Router / Partial Fill Box -->
+      <div class="router-box" id="routerBox">
+        <div class="rb-head">
+          <span id="rbTitle">智能扫单路由 · Smart Order Router</span>
+          <span class="rb-tag" id="rbTag">Partial Fill Ready</span>
+        </div>
+        <div id="rbLegs"></div>
+      </div>
+
+      <div class="summary-kv">
+        <div class="sk-row"><span data-i18n="minFillLbl">最小成交防粉尘</span><b id="kvMinFill">50 MVST (合约校验)</b></div>
+        <div class="sk-row"><span data-i18n="feeLbl">预估协议手续费</span><b id="kvFee" style="color:var(--lime)">0 SPACE (Maker 免费)</b></div>
+        <div class="sk-row"><span data-i18n="signFlowLbl">签名与广播模式</span><b id="kvFlow">Metalet 1-Step 原子挂单</b></div>
+      </div>
+
+      <button class="cta-submit buy" id="ctaSubmit">挂买单 Buy MVST (OrderBidV2)</button>
+
+      <div class="proto-proof">
+        <div class="top" style="white-space:nowrap;">
+          <span>MVC MetaContract V2 · 部分成交</span>
+          <span style="color:var(--lime)">● Higun Synced</span>
+        </div>
+        <div>AskV2 <code>2704a807…17c6d7</code> · BidV2 <code>fdf3bc81…bccebc</code></div>
+        <div>150B 尾部协议 + Redis 25s Soft-Lock 防撞单</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PANE 4: USER ORDERS & PARTIAL FILL TRACKING -->
+  <section class="pane pane-orders">
+    <div class="pane-head">
+      <div class="tab-row">
+        <button class="p-tab active" data-ord-tab="open" id="tabOpenOrd">当前委托 (3)</button>
+        <button class="p-tab" data-ord-tab="history" data-i18n="tabHistOrd">历史成交</button>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)">
+        同 Salt 部分成交自动延续新 UTXO
+      </div>
+    </div>
+    <div class="orders-table-wrap">
+      <table class="o-table">
+        <thead>
+          <tr>
+            <th data-i18n="thPair">交易对 / 合约</th>
+            <th data-i18n="thSide">方向</th>
+            <th data-i18n="thPrice">挂单价 (SPACE)</th>
+            <th data-i18n="thFill">部分成交进度 (UTXO 链)</th>
+            <th data-i18n="thRemain">剩余可成交</th>
+            <th data-i18n="thOutpoint">Outpoint / 状态</th>
+            <th style="text-align:right" data-i18n="thAct">操作</th>
+          </tr>
+        </thead>
+        <tbody id="ordersTbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="proto-footer">
+  <span>MetaID.market · Book Column (UTXO Orderbook V2 on MVC)</span>
+  <span style="color:var(--lime)">PROTOTYPE DIRECTION 1 · PRO EXCHANGE DESK</span>
+</footer>
+
+<!-- METALET 2-STEP SIGNING MODAL -->
+<div class="modal-bg" id="signModal">
+  <div class="modal-card">
+    <div class="m-head">
+      <div class="m-title" id="mTitle">Metalet 非托管签名确认</div>
+      <button class="m-close" id="mClose">&times;</button>
+    </div>
+    <div id="mSummary" style="font-size:12.5px;color:var(--text-2);margin-bottom:10px;line-height:1.5;"></div>
+    <div class="m-lock-bar" id="mLockBar">
+      <span>🔒 UTXO Soft-Lock 已锁定目标挂单</span>
+      <span id="mCountdown">25s</span>
+    </div>
+    <div class="step-item active" id="ms1">
+      <div class="step-num">1</div>
+      <div>
+        <div style="font-weight:700;margin-bottom:2px;" id="ms1Title">构造交易草稿 &amp; Step 0 Metalet 签名</div>
+        <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)" id="ms1Sub">POST /api/v1/orderbook/take/prepare → window.metaidwallet.signTransaction</div>
+      </div>
+    </div>
+    <div class="step-item" id="ms2">
+      <div class="step-num">2</div>
+      <div>
+        <div style="font-weight:700;margin-bottom:2px;" id="ms2Title">MVC v10 真实 Txid 计算 &amp; 合约本地 .verify()</div>
+        <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)" id="ms2Sub">POST /api/v1/orderbook/take/submit (awaiting_signature → completed)</div>
+      </div>
+    </div>
+    <div class="step-item" id="ms3">
+      <div class="step-num">3</div>
+      <div>
+        <div style="font-weight:700;margin-bottom:2px;">广播至 MVC 内存池 &amp; 0-conf 乐观盘口热更新</div>
+        <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-3)">Higun /orderbook/events 实时推送 · WS 即时同步</div>
+      </div>
+    </div>
+    <div class="m-tx-out" id="mTxOut"></div>
+    <div class="m-actions">
+      <button class="m-btn sec" id="mCancelBtn">取消</button>
+      <button class="m-btn pri" id="mActionBtn">唤起 Metalet 签名并广播</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const MVC_ICON = "data:image/png;base64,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";
+
+const PAIRS = [
+  {
+    key: "MVST", name: "MVST / SPACE", color: "#d4f66b", abbr: "MV",
+    price: 0.00014820, chg: "+6.42%", up: true, high: 0.00015380, low: 0.00013890,
+    vol: "142,850 MVST", asksCnt: 24, bidsCnt: 19, tokenBal: 12450, minFill: 50,
+    asks: [
+      { p: 0.00015320, sz: 5100, n: 2, locked: false },
+      { p: 0.00015260, sz: 7800, n: 3, locked: false },
+      { p: 0.00015190, sz: 3400, n: 1, locked: false },
+      { p: 0.00015120, sz: 6400, n: 2, locked: false },
+      { p: 0.00015060, sz: 4200, n: 1, locked: false },
+      { p: 0.00015010, sz: 9100, n: 3, locked: false },
+      { p: 0.00014960, sz: 3150, n: 1, locked: false },
+      { p: 0.00014920, sz: 5800, n: 2, locked: false },
+      { p: 0.00014890, sz: 2400, n: 1, locked: false },
+      { p: 0.00014860, sz: 4950, n: 2, locked: true  },
+      { p: 0.00014840, sz: 2800, n: 2, locked: false },
+    ],
+    bids: [
+      { p: 0.00014800, sz: 3600, n: 2, locked: false },
+      { p: 0.00014770, sz: 5400, n: 3, locked: false },
+      { p: 0.00014730, sz: 2100, n: 1, locked: false },
+      { p: 0.00014690, sz: 8200, n: 4, locked: false },
+      { p: 0.00014650, sz: 4500, n: 2, locked: false },
+      { p: 0.00014600, sz: 6700, n: 2, locked: false },
+      { p: 0.00014550, sz: 3300, n: 1, locked: false },
+      { p: 0.00014500, sz: 9800, n: 3, locked: false },
+      { p: 0.00014440, sz: 4900, n: 2, locked: false },
+      { p: 0.00014380, sz: 7200, n: 2, locked: false },
+      { p: 0.00014310, sz: 6100, n: 3, locked: false },
+    ],
+  },
+  {
+    key: "MSP", name: "MSP / SPACE", color: "#5eead4", abbr: "MS",
+    price: 0.012980, chg: "+2.18%", up: true, high: 0.013420, low: 0.012510,
+    vol: "28,410 MSP", asksCnt: 16, bidsCnt: 14, tokenBal: 820, minFill: 2,
+    asks: [
+      { p: 0.013280, sz: 450, n: 2, locked: false },
+      { p: 0.013210, sz: 320, n: 1, locked: false },
+      { p: 0.013150, sz: 680, n: 3, locked: false },
+      { p: 0.013100, sz: 240, n: 1, locked: false },
+      { p: 0.013060, sz: 510, n: 2, locked: false },
+      { p: 0.013020, sz: 190, n: 1, locked: false },
+    ],
+    bids: [
+      { p: 0.012960, sz: 280, n: 2, locked: false },
+      { p: 0.012910, sz: 490, n: 2, locked: false },
+      { p: 0.012850, sz: 340, n: 1, locked: false },
+      { p: 0.012800, sz: 720, n: 3, locked: false },
+      { p: 0.012740, sz: 410, n: 2, locked: false },
+      { p: 0.012680, sz: 620, n: 2, locked: false },
+    ],
+  },
+  {
+    key: "MC", name: "MC / SPACE", color: "#fbbf24", abbr: "MC",
+    price: 0.019850, chg: "-1.34%", up: false, high: 0.020500, low: 0.019400,
+    vol: "14,920 MC", asksCnt: 11, bidsCnt: 12, tokenBal: 360, minFill: 1,
+    asks: [
+      { p: 0.020180, sz: 260, n: 1, locked: false },
+      { p: 0.020100, sz: 410, n: 2, locked: false },
+      { p: 0.020020, sz: 185, n: 1, locked: false },
+      { p: 0.019950, sz: 310, n: 2, locked: false },
+      { p: 0.019890, sz: 145, n: 1, locked: false },
+    ],
+    bids: [
+      { p: 0.019820, sz: 210, n: 2, locked: false },
+      { p: 0.019750, sz: 380, n: 2, locked: false },
+      { p: 0.019680, sz: 290, n: 1, locked: false },
+      { p: 0.019600, sz: 540, n: 3, locked: false },
+      { p: 0.019520, sz: 320, n: 1, locked: false },
+    ],
+  },
+  {
+    key: "SHOW", name: "SHOW / SPACE", color: "#f472b6", abbr: "SH",
+    price: 0.001640, chg: "+11.8%", up: true, high: 0.001720, low: 0.001460,
+    vol: "312,000 SHOW", asksCnt: 19, bidsCnt: 22, tokenBal: 6400, minFill: 20,
+    asks: [
+      { p: 0.001690, sz: 14000, n: 2, locked: false },
+      { p: 0.001675, sz: 9500, n: 2, locked: false },
+      { p: 0.001660, sz: 12200, n: 3, locked: false },
+      { p: 0.001648, sz: 6800, n: 1, locked: false },
+    ],
+    bids: [
+      { p: 0.001636, sz: 8900, n: 2, locked: false },
+      { p: 0.001625, sz: 15400, n: 3, locked: false },
+      { p: 0.001610, sz: 11200, n: 2, locked: false },
+      { p: 0.001595, sz: 18000, n: 4, locked: false },
+    ],
+  },
+];
+
+let OPEN_ORDERS = [
+  { id: "9a2f4c1e:0", pair: "MVST / SPACE", contract: "OrderAskV2", side: "ask", price: 0.00014960, orig: 10000, filled: 4000, mempool: false, salt: "a84c…21" },
+  { id: "3e7d8b01:0", pair: "MVST / SPACE", contract: "OrderBidV2", side: "bid", price: 0.00014730, orig: 5000,  filled: 1500, mempool: true,  salt: "f12d…9b" },
+  { id: "7c10e4a9:0", pair: "MSP / SPACE",  contract: "OrderAskV2", side: "ask", price: 0.013150,   orig: 400,   filled: 0,    mempool: false, salt: "04ee…7a" },
+];
+
+const RECENT_TRADES = [
+  { p: 0.00014820, sz: 1250, side: "buy",  t: "14:22:08", zero: true,  partial: true },
+  { p: 0.00014810, sz: 840,  side: "sell", t: "14:21:54", zero: true,  partial: false },
+  { p: 0.00014840, sz: 3200, side: "buy",  t: "14:21:19", zero: false, partial: true },
+  { p: 0.00014800, sz: 1500, side: "sell", t: "14:20:41", zero: false, partial: false },
+  { p: 0.00014820, sz: 2100, side: "buy",  t: "14:19:55", zero: false, partial: false },
+  { p: 0.00014790, sz: 960,  side: "sell", t: "14:19:12", zero: false, partial: true },
+  { p: 0.00014810, sz: 4100, side: "buy",  t: "14:18:37", zero: false, partial: false },
+  { p: 0.00014780, sz: 1800, side: "sell", t: "14:17:44", zero: false, partial: false },
+  { p: 0.00014770, sz: 2750, side: "buy",  t: "14:16:28", zero: false, partial: true },
+  { p: 0.00014760, sz: 1120, side: "sell", t: "14:15:09", zero: false, partial: false },
+];
+
+let state = {
+  pairIdx: 0,
+  chartTab: "kline",
+  tf: "15m",
+  obTab: "book",
+  obMode: "both",
+  side: "buy",
+  otype: "limit",
+  ordTab: "open",
+  spaceBal: 14.2850,
+  lang: "zh",
+};
+
+const fmtP = (v, pair) => {
+  const d = pair.price < 0.001 ? 8 : pair.price < 0.1 ? 6 : 4;
+  return v.toFixed(d);
+};
+
+function renderPairMenu() {
+  const menu = document.getElementById("pairMenu");
+  menu.innerHTML = PAIRS.map((p, i) => `
+    <div class="pm-item ${i === state.pairIdx ? "active" : ""}" data-pi="${i}">
+      <div style="display:flex;align-items:center;gap:8px;font-family:var(--font-sans);font-weight:700;">
+        <span class="tk-ico" style="width:18px;height:18px;background:${p.color}">${p.abbr}</span>
+        <span>${p.name}</span>
+      </div>
+      <span style="text-align:right;color:var(--text-1)">${fmtP(p.price, p)}</span>
+      <span style="text-align:right;color:${p.up ? "var(--bid)" : "var(--ask)"}">${p.chg}</span>
+    </div>
+  `).join("");
+  menu.querySelectorAll(".pm-item").forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      state.pairIdx = Number(el.dataset.pi);
+      menu.classList.remove("open");
+      const cur = PAIRS[state.pairIdx];
+      document.getElementById("inPrice").value = fmtP(cur.bids[0].p, cur);
+      document.getElementById("inAmount").value = cur.key === "MVST" ? 4500 : cur.key === "SHOW" ? 12000 : 250;
+      renderAll();
+    };
+  });
+}
+
+function renderTicker() {
+  const p = PAIRS[state.pairIdx];
+  document.getElementById("tkPairIcons").innerHTML = `
+    <span class="tk-ico" style="background:${p.color}">${p.abbr}</span>
+    <img class="tk-ico" src="${MVC_ICON}" alt="SPACE" />
+  `;
+  document.getElementById("tkPairName").textContent = p.name;
+  document.getElementById("tkLast").textContent = fmtP(p.price, p);
+  document.getElementById("tkLast").style.color = p.up ? "var(--bid)" : "var(--ask)";
+  document.getElementById("tkSats").textContent = `${Math.round(p.price * 1e8).toLocaleString()} sats / ${p.key}`;
+  const chgEl = document.getElementById("tkChg");
+  chgEl.textContent = p.chg;
+  chgEl.className = "v " + (p.up ? "up" : "dn");
+  document.getElementById("tkHigh").textContent = fmtP(p.high, p);
+  document.getElementById("tkLow").textContent = fmtP(p.low, p);
+  document.getElementById("tkVol").textContent = p.vol;
+  document.getElementById("tkOrders").textContent = `${p.asksCnt} Ask · ${p.bidsCnt} Bid`;
+  document.getElementById("obColSize").textContent = `数量 (${p.key})`;
+  document.getElementById("trColSize").textContent = `成交量 (${p.key})`;
+  document.getElementById("amtUnit").textContent = p.key;
+}
+
+function renderOrderbook() {
+  const p = PAIRS[state.pairIdx];
+  const asksEl = document.getElementById("obAsks");
+  const bidsEl = document.getElementById("obBids");
+
+  const showAsks = state.obMode !== "bids";
+  const showBids = state.obMode !== "asks";
+  asksEl.style.display = showAsks ? "flex" : "none";
+  bidsEl.style.display = showBids ? "flex" : "none";
+
+  const maxAsk = Math.max(...p.asks.map(x => x.sz));
+  const maxBid = Math.max(...p.bids.map(x => x.sz));
+
+  let cumA = 0;
+  const askRows = [...p.asks].reverse().map(row => {
+    cumA += row.sz * row.p;
+    const w = Math.min(100, Math.round((row.sz / maxAsk) * 95));
+    return `<div class="ob-row ask ${row.locked ? "locked" : ""}" data-p="${row.p}" data-s="buy" title="${row.locked ? "1 UTXO Soft-Locked (25s)" : "点击回填价格"}">
+      <div class="depth-bar" style="width:${w}%"></div>
+      <span class="p">${fmtP(row.p, p)}</span>
+      <span class="sz">${row.sz.toLocaleString()}<i class="utxo-tag">×${row.n}</i></span>
+      <span class="tot">${cumA.toFixed(4)}</span>
+    </div>`;
+  }).reverse().join("");
+  asksEl.innerHTML = askRows;
+
+  let cumB = 0;
+  bidsEl.innerHTML = p.bids.map(row => {
+    cumB += row.sz * row.p;
+    const w = Math.min(100, Math.round((row.sz / maxBid) * 95));
+    return `<div class="ob-row bid" data-p="${row.p}" data-s="sell" title="点击回填价格">
+      <div class="depth-bar" style="width:${w}%"></div>
+      <span class="p">${fmtP(row.p, p)}</span>
+      <span class="sz">${row.sz.toLocaleString()}<i class="utxo-tag">×${row.n}</i></span>
+      <span class="tot">${cumB.toFixed(4)}</span>
+    </div>`;
+  }).join("");
+
+  const bestAsk = p.asks[p.asks.length - 1].p;
+  const bestBid = p.bids[0].p;
+  const spreadPct = (((bestAsk - bestBid) / bestAsk) * 100).toFixed(2);
+  document.getElementById("obMid").textContent = fmtP(p.price, p);
+  document.getElementById("obSpread").textContent = `Spread ${spreadPct}%`;
+
+  document.querySelectorAll(".ob-row").forEach(el => {
+    el.onclick = () => {
+      document.getElementById("inPrice").value = fmtP(Number(el.dataset.p), p);
+      renderForm();
+    };
+  });
+
+  document.getElementById("tradesList").innerHTML = RECENT_TRADES.map(t => `
+    <div class="tr-row">
+      <span class="${t.side}">${fmtP(t.p * (p.price / 0.00014820), p)}</span>
+      <span>${t.sz.toLocaleString()}${t.partial ? '<i class="utxo-tag">P</i>' : ""}</span>
+      <span class="tm">${t.t}${t.zero ? '<i class="badge-0c">0c</i>' : ""}</span>
+    </div>
+  `).join("");
+}
+
+function renderForm() {
+  const p = PAIRS[state.pairIdx];
+  const isBuy = state.side === "buy";
+  const isMarket = state.otype === "market";
+
+  document.getElementById("btnBuy").className = "side-btn buy" + (isBuy ? " active" : "");
+  document.getElementById("btnSell").className = "side-btn sell" + (!isBuy ? " active" : "");
+  document.getElementById("availBal").textContent = isBuy
+    ? `${state.spaceBal.toFixed(4)} SPACE`
+    : `${p.tokenBal.toLocaleString()} ${p.key}`;
+
+  const priceBox = document.getElementById("priceBox");
+  const inPrice = document.getElementById("inPrice");
+  const amt = Math.max(0, Number(document.getElementById("inAmount").value) || 0);
+
+  if (isMarket) {
+    priceBox.style.opacity = "0.55";
+    inPrice.readOnly = true;
+    inPrice.value = fmtP(isBuy ? p.asks[p.asks.length - 1].p : p.bids[0].p, p);
+    document.getElementById("feePill").textContent = "Taker 0.20% Fee";
+    document.getElementById("feePill").className = "fee-pill taker";
+  } else {
+    priceBox.style.opacity = "1";
+    inPrice.readOnly = false;
+    document.getElementById("feePill").textContent = "Maker 0% Fee";
+    document.getElementById("feePill").className = "fee-pill";
+  }
+
+  const px = Math.max(0, Number(inPrice.value) || 0);
+  const tot = amt * px;
+  document.getElementById("inTotal").value = tot.toFixed(6);
+
+  // Build Router Preview
+  const rbTitle = document.getElementById("rbTitle");
+  const rbTag = document.getElementById("rbTag");
+  const rbLegs = document.getElementById("rbLegs");
+
+  if (isMarket) {
+    const book = isBuy ? [...p.asks].reverse() : [...p.bids];
+    let rem = amt;
+    const legs = [];
+    for (const lvl of book) {
+      if (rem <= 0) break;
+      const take = Math.min(rem, lvl.sz);
+      legs.push({ p: lvl.p, fill: take, full: take >= lvl.sz, n: lvl.n });
+      rem -= take;
+    }
+    rbTitle.textContent = "Smart Order Router · 吃单拆解";
+    rbTag.textContent = `${legs.length} 档 · 0-conf 链式`;
+    rbLegs.innerHTML = legs.slice(0, 3).map((l, i) => `
+      <div class="rb-leg">
+        <span>Leg #${i + 1} · ${fmtP(l.p, p)}</span>
+        <span>${l.fill.toLocaleString()} ${p.key} <i class="${l.full ? "full" : "part"}">${l.full ? "Full" : "Partial"}</i></span>
+      </div>
+    `).join("") || `<div class="rb-leg"><span>输入数量后自动规划最优 UTXO 路径</span></div>`;
+
+    const fee = tot * 0.002;
+    document.getElementById("kvFee").textContent = `${fee.toFixed(6)} SPACE (0.20%)`;
+    document.getElementById("kvFee").style.color = "var(--text-1)";
+    document.getElementById("kvFlow").textContent = isBuy
+      ? "Metalet 2-Step TakeAsk (Soft-Lock 25s)"
+      : "Metalet 2-Step BidFiller + 0-sig Settle";
+  } else {
+    rbTitle.textContent = isBuy ? "OrderBidV2 · 链上买单合约参数" : "OrderAskV2 · 链上卖单合约参数";
+    rbTag.textContent = "支持部分成交延续";
+    rbLegs.innerHTML = `
+      <div class="rb-leg">
+        <span>合约锁定</span>
+        <span>${isBuy ? tot.toFixed(5) + " SPACE" : amt.toLocaleString() + " " + p.key}</span>
+      </div>
+      <div class="rb-leg">
+        <span>舍入保护</span>
+        <span>${isBuy ? "Floor 向下取整 · 防僵尸残单" : "Ceil 向上取整 · Maker 零损耗"}</span>
+      </div>
+    `;
+    document.getElementById("kvFee").textContent = "0 SPACE (Maker 0% 免费)";
+    document.getElementById("kvFee").style.color = "var(--lime)";
+    document.getElementById("kvFlow").textContent = "Metalet 1-Step 原子挂单";
+  }
+
+  document.getElementById("kvMinFill").textContent = `${p.minFill} ${p.key} (合约防粉尘)`;
+  const cta = document.getElementById("ctaSubmit");
+  cta.className = "cta-submit " + (isBuy ? "buy" : "sell");
+  if (isMarket) {
+    cta.textContent = isBuy ? `市价买入 ${amt.toLocaleString()} ${p.key} (扫卖盘)` : `市价卖出 ${amt.toLocaleString()} ${p.key} (吃买盘)`;
+  } else {
+    cta.textContent = isBuy ? `挂买单 Buy ${p.key} (OrderBidV2)` : `挂卖单 Sell ${p.key} (OrderAskV2)`;
+  }
+}
+
+function renderOrders() {
+  document.getElementById("tabOpenOrd").textContent = `当前委托 (${OPEN_ORDERS.length})`;
+  const tbody = document.getElementById("ordersTbody");
+  if (state.ordTab === "history") {
+    tbody.innerHTML = RECENT_TRADES.slice(0, 5).map(t => `
+      <tr>
+        <td><b>MVST / SPACE</b> <span style="color:var(--text-3)">· V2</span></td>
+        <td><span class="side-chip ${t.side === "buy" ? "bid" : "ask"}">${t.side === "buy" ? "买入 TakeAsk" : "卖出 TakeBid"}</span></td>
+        <td>${t.p.toFixed(8)}</td>
+        <td><span style="color:var(--bid)">${t.partial ? "Partial Fill" : "Full Fill"}</span></td>
+        <td>${t.sz.toLocaleString()} MVST</td>
+        <td><span style="color:var(--lime)">${t.zero ? "0-conf Mempool" : "Confirmed"}</span></td>
+        <td style="text-align:right;color:var(--text-3)">${t.t}</td>
+      </tr>
+    `).join("");
+    return;
+  }
+
+  tbody.innerHTML = OPEN_ORDERS.map((o, idx) => {
+    const pct = Math.round((o.filled / o.orig) * 100);
+    const rem = o.orig - o.filled;
+    const sym = o.pair.split(" ")[0];
+    return `
+      <tr>
+        <td><b>${o.pair}</b> <span style="color:var(--text-3)">· ${o.contract}</span></td>
+        <td><span class="side-chip ${o.side}">${o.side === "ask" ? "卖单 Ask" : "买单 Bid"}</span></td>
+        <td>${o.price < 0.001 ? o.price.toFixed(8) : o.price.toFixed(6)}</td>
+        <td>
+          <div class="fill-bar-wrap">
+            <div class="fill-bar"><i style="width:${pct}%"></i></div>
+            <span>${pct}%</span>
+          </div>
+        </td>
+        <td>${rem.toLocaleString()} / ${o.orig.toLocaleString()} ${sym}</td>
+        <td>${o.id}${o.mempool ? '<span class="badge-0c">0-conf</span>' : ""}</td>
+        <td style="text-align:right"><button class="cancel-btn" data-cidx="${idx}">撤单 Cancel</button></td>
+      </tr>
+    `;
+  }).join("");
+
+  tbody.querySelectorAll(".cancel-btn").forEach(b => {
+    b.onclick = () => {
+      const idx = Number(b.dataset.cidx);
+      const o = OPEN_ORDERS[idx];
+      openSigningModal({
+        mode: "cancel",
+        title: `撤单确认 · ${o.contract}`,
+        summary: `解锁并撤回 <b>${o.pair}</b> 剩余挂单（Outpoint <code>${o.id}</code>），资产将原路退回您的 Metalet 地址。`,
+        lock: true,
+        onDone: () => {
+          OPEN_ORDERS.splice(idx, 1);
+          renderOrders();
+        }
+      });
+    };
+  });
+}
+
+// Canvas Chart (K-Line & Depth)
+function drawChart() {
+  const canvas = document.getElementById("mainChart");
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(300, Math.floor((rect.width - 16) * dpr));
+  canvas.height = Math.max(220, Math.floor((rect.height - 10) * dpr));
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const W = canvas.width / dpr;
+  const H = canvas.height / dpr;
+  ctx.clearRect(0, 0, W, H);
+
+  const p = PAIRS[state.pairIdx];
+  const base = p.price;
+
+  if (state.chartTab === "depth") {
+    document.getElementById("chartOhlc").style.display = "none";
+    const padL = 12, padR = 56, padT = 20, padB = 26;
+    const cw = W - padL - padR, ch = H - padT - padB;
+    const midX = padL + cw * 0.5;
+
+    // Grid
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (ch / 4) * i;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    }
+
+    // Bid Depth (Left, green)
+    const bids = p.bids;
+    let cumB = 0;
+    const bPts = bids.map(b => { cumB += b.sz; return cumB; });
+    let cumA = 0;
+    const aPts = [...p.asks].reverse().map(a => { cumA += a.sz; return cumA; });
+    const maxCum = Math.max(cumB, cumA) * 1.12;
+
+    ctx.beginPath();
+    ctx.moveTo(midX - 6, padT + ch);
+    bPts.forEach((v, i) => {
+      const x = midX - 6 - ((i + 1) / bPts.length) * (cw * 0.47);
+      const y = padT + ch - (v / maxCum) * ch;
+      ctx.lineTo(x, y);
+    });
+    ctx.lineTo(padL, padT + ch);
+    ctx.closePath();
+    const gB = ctx.createLinearGradient(0, padT, 0, padT + ch);
+    gB.addColorStop(0, "rgba(61,220,132,0.34)");
+    gB.addColorStop(1, "rgba(61,220,132,0.02)");
+    ctx.fillStyle = gB;
+    ctx.fill();
+    ctx.strokeStyle = "#3ddc84"; ctx.lineWidth = 2; ctx.stroke();
+
+    // Ask Depth (Right, red)
+    ctx.beginPath();
+    ctx.moveTo(midX + 6, padT + ch);
+    aPts.forEach((v, i) => {
+      const x = midX + 6 + ((i + 1) / aPts.length) * (cw * 0.47);
+      const y = padT + ch - (v / maxCum) * ch;
+      ctx.lineTo(x, y);
+    });
+    ctx.lineTo(W - padR, padT + ch);
+    ctx.closePath();
+    const gA = ctx.createLinearGradient(0, padT, 0, padT + ch);
+    gA.addColorStop(0, "rgba(242,78,78,0.34)");
+    gA.addColorStop(1, "rgba(242,78,78,0.02)");
+    ctx.fillStyle = gA;
+    ctx.fill();
+    ctx.strokeStyle = "#f24e4e"; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = "rgba(244,246,240,0.5)";
+    ctx.font = "10.5px JetBrains Mono, monospace";
+    ctx.fillText("Bid Depth", padL + 8, padT + 14);
+    ctx.fillText("Ask Depth", W - padR - 64, padT + 14);
+    ctx.fillText(fmtP(base, p), midX - 30, H - 8);
+    return;
+  }
+
+  document.getElementById("chartOhlc").style.display = "flex";
+  // Generate deterministic candles
+  const N = 46;
+  const candles = [];
+  let prev = base * 0.94;
+  let seed = (state.pairIdx + 1) * 77 + state.tf.length * 19;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < N; i++) {
+    const drift = (base - prev) * 0.14;
+    const chg = (rnd() - 0.47) * base * 0.018 + drift;
+    const o = prev;
+    const c = i === N - 1 ? base : Math.max(base * 0.85, o + chg);
+    const h = Math.max(o, c) + rnd() * base * 0.008;
+    const l = Math.min(o, c) - rnd() * base * 0.008;
+    const v = Math.round(1800 + rnd() * 9500);
+    candles.push({ o, h, l, c, v });
+    prev = c;
+  }
+  const last = candles[candles.length - 1];
+  document.getElementById("oVal").textContent = fmtP(last.o, p);
+  document.getElementById("hVal").textContent = fmtP(last.h, p);
+  document.getElementById("lVal").textContent = fmtP(last.l, p);
+  document.getElementById("cVal").textContent = fmtP(last.c, p);
+  document.getElementById("vVal").textContent = last.v.toLocaleString();
+
+  const padL = 8, padR = 76, padT = 32, padB = 22;
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const volH = ch * 0.22;
+  const priceH = ch - volH - 10;
+
+  const hi = Math.max(...candles.map(c => c.h)) * 1.004;
+  const lo = Math.min(...candles.map(c => c.l)) * 0.996;
+  const maxV = Math.max(...candles.map(c => c.v));
+  const yOf = v => padT + ((hi - v) / (hi - lo)) * priceH;
+
+  // Grid + right price axis
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.fillStyle = "rgba(244,246,240,0.42)";
+  ctx.font = "10.5px JetBrains Mono, monospace";
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (priceH / 4) * i;
+    const val = hi - ((hi - lo) / 4) * i;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText(fmtP(val, p), W - padR + 6, y + 3);
+  }
+
+  // Candles + Volume
+  const step = cw / N;
+  const bw = Math.max(3, step * 0.62);
+  candles.forEach((c, i) => {
+    const x = padL + i * step + step * 0.5;
+    const up = c.c >= c.o;
+    const col = up ? "#3ddc84" : "#f24e4e";
+    // Wick
+    ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
+    // Body
+    const y1 = yOf(Math.max(c.o, c.c)), y2 = yOf(Math.min(c.o, c.c));
+    ctx.fillStyle = col;
+    ctx.fillRect(x - bw / 2, y1, bw, Math.max(1.5, y2 - y1));
+    // Volume bar
+    const vh = (c.v / maxV) * volH;
+    ctx.fillStyle = up ? "rgba(61,220,132,0.22)" : "rgba(242,78,78,0.22)";
+    ctx.fillRect(x - bw / 2, padT + ch - vh, bw, vh);
+  });
+
+  // MA7 curve
+  ctx.beginPath();
+  ctx.strokeStyle = "rgba(212,246,107,0.75)";
+  ctx.lineWidth = 1.4;
+  candles.forEach((c, i) => {
+    const slice = candles.slice(Math.max(0, i - 6), i + 1);
+    const avg = slice.reduce((a, b) => a + b.c, 0) / slice.length;
+    const x = padL + i * step + step * 0.5;
+    const y = yOf(avg);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Current price dashed line + pill
+  const ly = yOf(last.c);
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = "rgba(212,246,107,0.5)";
+  ctx.beginPath(); ctx.moveTo(padL, ly); ctx.lineTo(W - padR, ly); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#d4f66b";
+  ctx.fillRect(W - padR + 2, ly - 9, padR - 4, 18);
+  ctx.fillStyle = "#000";
+  ctx.font = "bold 10.5px JetBrains Mono, monospace";
+  ctx.fillText(fmtP(last.c, p), W - padR + 6, ly + 3.5);
+}
+
+// Signing Modal Logic
+let modalTimer = null;
+let modalCallback = null;
+let modalDone = false;
+function openSigningModal(cfg) {
+  clearInterval(modalTimer);
+  modalDone = false;
+  modalCallback = cfg.onDone || null;
+  document.getElementById("mTitle").textContent = cfg.title;
+  document.getElementById("mSummary").innerHTML = cfg.summary;
+  document.getElementById("mLockBar").style.display = cfg.lock ? "flex" : "none";
+  document.getElementById("mTxOut").style.display = "none";
+  const btn = document.getElementById("mActionBtn");
+  btn.disabled = false;
+  btn.textContent = "唤起 Metalet 签名并广播";
+
+  ["ms1", "ms2", "ms3"].forEach((id, i) => {
+    document.getElementById(id).className = "step-item" + (i === 0 ? " active" : "");
+  });
+
+  let sec = 25;
+  document.getElementById("mCountdown").textContent = `${sec}s`;
+  if (cfg.lock) {
+    modalTimer = setInterval(() => {
+      sec = Math.max(0, sec - 1);
+      document.getElementById("mCountdown").textContent = `${sec}s`;
+    }, 1000);
+  }
+  document.getElementById("signModal").classList.add("open");
+}
+
+document.getElementById("mActionBtn").onclick = () => {
+  if (modalDone) {
+    document.getElementById("signModal").classList.remove("open");
+    return;
+  }
+  const btn = document.getElementById("mActionBtn");
+  btn.disabled = true;
+  btn.textContent = "等待 Metalet 钱包确认...";
+  setTimeout(() => {
+    document.getElementById("ms1").className = "step-item done";
+    document.getElementById("ms2").className = "step-item active";
+    btn.textContent = "校验合约脚本 & 广播中...";
+  }, 650);
+  setTimeout(() => {
+    document.getElementById("ms2").className = "step-item done";
+    document.getElementById("ms3").className = "step-item done";
+    clearInterval(modalTimer);
+    const txid = "8f4e2b91c0d4a72f5e881a036c24f9b7e12a9840c51b2d7a4f93e1087c6a3b21";
+    const out = document.getElementById("mTxOut");
+    out.style.display = "block";
+    out.textContent = `✓ Broadcasted (0-conf): ${txid}`;
+    btn.textContent = "完成";
+    btn.disabled = false;
+    modalDone = true;
+    if (modalCallback) { modalCallback(); modalCallback = null; }
+  }, 1450);
+};
+
+["mClose", "mCancelBtn"].forEach(id => {
+  document.getElementById(id).onclick = () => {
+    clearInterval(modalTimer);
+    document.getElementById("signModal").classList.remove("open");
+  };
+});
+
+// Event Bindings
+document.getElementById("hdrMvcIco").src = MVC_ICON;
+document.getElementById("pairToggle").onclick = (e) => {
+  e.stopPropagation();
+  document.getElementById("pairMenu").classList.toggle("open");
+};
+document.addEventListener("click", () => document.getElementById("pairMenu").classList.remove("open"));
+
+document.querySelectorAll("[data-chart-tab]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-chart-tab]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.chartTab = b.dataset.chartTab;
+    drawChart();
+  };
+});
+document.querySelectorAll("[data-tf]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-tf]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.tf = b.dataset.tf;
+    drawChart();
+  };
+});
+document.querySelectorAll("[data-ob-tab]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-ob-tab]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.obTab = b.dataset.obTab;
+    document.getElementById("obBookView").style.display = state.obTab === "book" ? "flex" : "none";
+    document.getElementById("obTradesView").style.display = state.obTab === "trades" ? "flex" : "none";
+  };
+});
+document.querySelectorAll("[data-ob-mode]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-ob-mode]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.obMode = b.dataset.obMode;
+    renderOrderbook();
+  };
+});
+document.getElementById("btnBuy").onclick = () => { state.side = "buy"; renderForm(); };
+document.getElementById("btnSell").onclick = () => { state.side = "sell"; renderForm(); };
+document.querySelectorAll("[data-otype]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-otype]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.otype = b.dataset.otype;
+    renderForm();
+  };
+});
+document.getElementById("bboBtn").onclick = () => {
+  const p = PAIRS[state.pairIdx];
+  document.getElementById("inPrice").value = fmtP(state.side === "buy" ? p.bids[0].p : p.asks[p.asks.length - 1].p, p);
+  renderForm();
+};
+document.querySelectorAll("[data-pct]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-pct]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    const p = PAIRS[state.pairIdx];
+    const pct = Number(b.dataset.pct) / 100;
+    const px = Number(document.getElementById("inPrice").value) || p.price;
+    const amt = state.side === "buy" ? Math.floor((state.spaceBal * pct) / px) : Math.floor(p.tokenBal * pct);
+    document.getElementById("inAmount").value = amt;
+    renderForm();
+  };
+});
+["inPrice", "inAmount"].forEach(id => document.getElementById(id).addEventListener("input", renderForm));
+
+document.querySelectorAll("[data-ord-tab]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-ord-tab]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.ordTab = b.dataset.ordTab;
+    renderOrders();
+  };
+});
+
+document.getElementById("ctaSubmit").onclick = () => {
+  const p = PAIRS[state.pairIdx];
+  const amt = Number(document.getElementById("inAmount").value) || 0;
+  const px = Number(document.getElementById("inPrice").value) || p.price;
+  const isBuy = state.side === "buy";
+  const isMarket = state.otype === "market";
+  openSigningModal({
+    mode: isMarket ? "take" : "place",
+    title: isMarket ? `市价扫单确认 · Smart Order Router` : `限价挂单确认 · ${isBuy ? "OrderBidV2" : "OrderAskV2"}`,
+    summary: isMarket
+      ? `将通过 <b>Smart Order Router</b> ${isBuy ? "买入" : "卖出"} <b>${amt.toLocaleString()} ${p.key}</b>（参考价 ${fmtP(px, p)} SPACE），本地签名后 0-conf 广播。`
+      : `部署非托管合约 <b>${isBuy ? "OrderBidV2" : "OrderAskV2"}</b>：以 <b>${fmtP(px, p)} SPACE</b> ${isBuy ? "买" : "卖"} <b>${amt.toLocaleString()} ${p.key}</b>（Maker 0% 手续费，支持部分成交）。`,
+    lock: isMarket,
+    onDone: () => {
+      if (!isMarket) {
+        OPEN_ORDERS.unshift({
+          id: "8f4e2b91:0", pair: p.name, contract: isBuy ? "OrderBidV2" : "OrderAskV2",
+          side: isBuy ? "bid" : "ask", price: px, orig: amt, filled: 0, mempool: true, salt: "c3a1…0f"
+        });
+        renderOrders();
+      }
+    }
+  });
+};
+
+function renderAll() {
+  renderPairMenu();
+  renderTicker();
+  renderOrderbook();
+  renderForm();
+  renderOrders();
+  drawChart();
+}
+window.addEventListener("resize", drawChart);
+renderAll();
+</script>
+</body>
+</html>
