@@ -17,6 +17,7 @@ import {
   OrderbookLiveOrder,
   OrderbookPairSummary,
   OrderbookPrepareResult,
+  OrderbookRefundableFiller,
   OrderbookRoutePlan,
   OrderbookSignRequestItem,
   OrderbookTradeRecord,
@@ -27,10 +28,12 @@ import {
   fetchOrderbookKlines,
   fetchOrderbookOrders,
   fetchOrderbookPairs,
+  fetchOrderbookRefundableFillers,
   fetchOrderbookTrades,
   getOrderbookWsUrl,
   prepareOrderbookCancel,
   prepareOrderbookPlace,
+  prepareOrderbookRefund,
   prepareOrderbookTake,
   quoteOrderbookTake,
   signOrderbookInputWithMetalet,
@@ -153,8 +156,10 @@ export default function BookPage() {
   const [klines, setKlines] = useState<OrderbookKlineBar[]>([]);
   const [chartTab, setChartTab] = useState<"kline" | "depth">("kline");
   const [timeframe, setTimeframe] = useState<string>("15m");
-  const [ordersTab, setOrdersTab] = useState<"open" | "filled">("open");
+  const [ordersTab, setOrdersTab] = useState<"open" | "filled" | "refund">("open");
   const [userOrders, setUserOrders] = useState<OrderbookLiveOrder[]>([]);
+  const [refundableFillers, setRefundableFillers] = useState<OrderbookRefundableFiller[]>([]);
+  const [loadingRefunds, setLoadingRefunds] = useState<boolean>(false);
   const [wsConnected, setWsConnected] = useState<boolean>(false);
 
   // Metalet MVC Wallet State
@@ -364,6 +369,22 @@ export default function BookPage() {
     }
   }, [network, mvcAddress]);
 
+  const loadRefundableFillers = useCallback(async () => {
+    if (!mvcAddress) {
+      setRefundableFillers([]);
+      return;
+    }
+    setLoadingRefunds(true);
+    try {
+      const list = await fetchOrderbookRefundableFillers(network, mvcAddress, 80);
+      setRefundableFillers(list);
+    } catch {
+      // keep previous list on transient error
+    } finally {
+      setLoadingRefunds(false);
+    }
+  }, [network, mvcAddress]);
+
   useEffect(() => {
     void loadPairData();
   }, [loadPairData]);
@@ -371,6 +392,10 @@ export default function BookPage() {
   useEffect(() => {
     void loadUserOrders();
   }, [loadUserOrders]);
+
+  useEffect(() => {
+    void loadRefundableFillers();
+  }, [loadRefundableFillers]);
 
   // Pre-fill price when switching pair if empty
   useEffect(() => {
@@ -699,10 +724,10 @@ export default function BookPage() {
 
   useEffect(() => () => stopLockTimer(), [stopLockTimer]);
 
-  // Execute 2-Step Non-Custodial Metalet Flow (Place / Take / Cancel)
+  // Execute 2-Step Non-Custodial Metalet Flow (Place / Take / Cancel / Refund)
   const runMetaletOrderbookFlow = useCallback(
     async (opts: {
-      kind: "place" | "take" | "cancel";
+      kind: "place" | "take" | "cancel" | "refund";
       title: string;
       summary: string;
       hasSoftLock: boolean;
@@ -788,6 +813,7 @@ export default function BookPage() {
         void loadPairData();
         void loadUserOrders();
         void loadPairs();
+        void loadRefundableFillers();
         void refreshWalletBalances();
         return { ok: true, draft, txids: finalTxids };
       } catch (err: any) {
@@ -797,16 +823,25 @@ export default function BookPage() {
           stage: "error",
           error: err?.message || "Orderbook execution failed",
         }));
-        // Always refresh book/orders/balances on failure so any evicted stale outpoints
-        // (e.g. txn-mempool-conflict) disappear from the UI immediately.
+        // Always refresh book/orders/balances/escrows on failure so any evicted stale outpoints
+        // (e.g. txn-mempool-conflict) disappear and any stranded escrow becomes refundable immediately.
         void loadPairData();
         void loadUserOrders();
         void loadPairs();
+        void loadRefundableFillers();
         void refreshWalletBalances();
         return { ok: false, txids: [] };
       }
     },
-    [network, stopLockTimer, loadPairData, loadUserOrders, loadPairs, refreshWalletBalances]
+    [
+      network,
+      stopLockTimer,
+      loadPairData,
+      loadUserOrders,
+      loadPairs,
+      loadRefundableFillers,
+      refreshWalletBalances,
+    ]
   );
 
   // Place a resting Limit order (OrderTokenV2 for FT/FT, OrderAskV2 / OrderBidV2 for FT/SPACE)
@@ -1168,6 +1203,78 @@ export default function BookPage() {
           tokenVout: ord.tokenVout,
         }),
     });
+  };
+
+  // Summarize total recoverable tokens across stranded escrows (e.g. "40 MC")
+  const refundableSummaryText = useMemo(() => {
+    if (refundableFillers.length === 0) return "";
+    const totals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+    for (const item of refundableFillers) {
+      const key = `${item.tokenCodeHash}:${item.tokenID}`.toLowerCase();
+      const prev = totals.get(key) || {
+        symbol: item.tokenSymbol || "TOKEN",
+        decimals: item.tokenDecimals ?? 8,
+        raw: BigInt(0),
+      };
+      prev.raw += BigInt(item.tokenAmount || "0");
+      totals.set(key, prev);
+    }
+    return Array.from(totals.values())
+      .map((t) => `${formatRawAmount(t.raw.toString(), t.decimals, 4)} ${t.symbol}`)
+      .join(" + ");
+  }, [refundableFillers]);
+
+  // One-click non-custodial OP_REFUND for 1 or all stranded OrderBidFiller / OrderTokenFiller escrows
+  const handleRefundFillers = async (items: OrderbookRefundableFiller[]) => {
+    if (!mvcAddress) {
+      await connectMvcWallet();
+      return;
+    }
+    if (!items || items.length === 0) return;
+
+    const totalBatches = Math.ceil(items.length / 4);
+    for (let b = 0; b < totalBatches; b++) {
+      const batch = items.slice(b * 4, (b + 1) * 4);
+      const batchTotals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+      for (const it of batch) {
+        const key = `${it.tokenCodeHash}:${it.tokenID}`.toLowerCase();
+        const prev = batchTotals.get(key) || {
+          symbol: it.tokenSymbol || "TOKEN",
+          decimals: it.tokenDecimals ?? 8,
+          raw: BigInt(0),
+        };
+        prev.raw += BigInt(it.tokenAmount || "0");
+        batchTotals.set(key, prev);
+      }
+      const amtText = Array.from(batchTotals.values())
+        .map((t) => `${formatRawAmount(t.raw.toString(), t.decimals, 4)} ${t.symbol}`)
+        .join(" + ");
+
+      const res = await runMetaletOrderbookFlow({
+        kind: "refund",
+        title:
+          totalBatches > 1
+            ? `Escrow OP_REFUND · Batch ${b + 1}/${totalBatches}`
+            : `Escrow OP_REFUND · Reclaim ${amtText}`,
+        summary: `Reclaim ${amtText} from ${batch.length} stranded escrow contract(s) directly back to ${shortHash(mvcAddress, 8, 6)}.`,
+        hasSoftLock: false,
+        prepareFn: () =>
+          prepareOrderbookRefund(network, {
+            takerAddress: mvcAddress,
+            items: batch.map((it) => ({
+              kind: it.kind,
+              fillerTxid: it.fillerTxid,
+              fillerVout: it.fillerVout,
+              tokenTxid: it.tokenTxid,
+              tokenVout: it.tokenVout,
+            })),
+          }),
+      });
+      if (!res.ok) return;
+      if (b + 1 < totalBatches) {
+        await new Promise((resolve) => window.setTimeout(resolve, 600));
+      }
+    }
   };
 
   // Percentage quick-fill
@@ -1896,11 +2003,149 @@ export default function BookPage() {
                 >
                   <Trans>Pair Fills</Trans>
                 </button>
+                <button
+                  type="button"
+                  className={`bookPTab ${ordersTab === "refund" ? "active" : ""}`}
+                  onClick={() => setOrdersTab("refund")}
+                >
+                  <Trans>Escrow Refund</Trans>
+                  {refundableFillers.length > 0 && (
+                    <span className="bookRefundTabBadge">{refundableFillers.length}</span>
+                  )}
+                </button>
               </div>
             </div>
 
+            {mvcAddress && refundableFillers.length > 0 && ordersTab !== "refund" && (
+              <div className="bookRefundBanner">
+                <div className="bookRefundBannerText">
+                  <b>
+                    <Trans>Recoverable Escrow Assets</Trans>: {refundableSummaryText} (
+                    {refundableFillers.length})
+                  </b>
+                  <span>
+                    <Trans>
+                      Tokens locked in interrupted Take transactions can be reclaimed directly to your wallet via OP_REFUND.
+                    </Trans>
+                  </span>
+                </div>
+                <div className="bookRefundActions">
+                  <button
+                    type="button"
+                    className="bookRefundBtn"
+                    onClick={() => setOrdersTab("refund")}
+                  >
+                    <Trans>Details</Trans>
+                  </button>
+                  <button
+                    type="button"
+                    className="bookRefundAllBtn"
+                    onClick={() => void handleRefundFillers(refundableFillers)}
+                  >
+                    <Trans>One-Click Refund All</Trans>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="bookOrderList">
-              {ordersTab === "open" ? (
+              {ordersTab === "refund" ? (
+                !mvcAddress ? (
+                  <div className="bookEmptyHint">
+                    <Trans>Connect Metalet (MVC) to scan and reclaim stranded escrow assets.</Trans>
+                  </div>
+                ) : (
+                  <>
+                    <div className="bookRefundToolbar">
+                      <span>
+                        {loadingRefunds
+                          ? "Scanning recent MVC transactions for stranded escrows..."
+                          : refundableFillers.length > 0
+                            ? `${refundableFillers.length} refundable escrow(s) · ${refundableSummaryText}`
+                            : "No stranded escrow contracts found in recent transactions."}
+                      </span>
+                      <div className="bookRefundActions">
+                        <button
+                          type="button"
+                          className="bookScanBtn"
+                          disabled={loadingRefunds}
+                          onClick={() => void loadRefundableFillers()}
+                        >
+                          <ReloadOutlined spin={loadingRefunds} />{" "}
+                          <Trans>Rescan</Trans>
+                        </button>
+                        {refundableFillers.length > 0 && (
+                          <button
+                            type="button"
+                            className="bookRefundAllBtn"
+                            onClick={() => void handleRefundFillers(refundableFillers)}
+                          >
+                            <Trans>One-Click Refund All</Trans> ({refundableFillers.length})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {refundableFillers.length === 0 && !loadingRefunds ? (
+                      <div className="bookEmptyHint">
+                        <Trans>All your Take transactions settled cleanly — no refund needed.</Trans>
+                      </div>
+                    ) : (
+                      refundableFillers.map((item) => {
+                        const key = `${item.fillerTxid}:${item.fillerVout}:${item.tokenTxid}:${item.tokenVout}`;
+                        const isTokFiller = item.kind === "token_filler";
+                        const dec = item.tokenDecimals ?? 8;
+                        const sym = item.tokenSymbol || shortHash(item.tokenID, 4, 4);
+                        return (
+                          <div key={key} className="bookOrdItem">
+                            <div className="bookOrdTop">
+                              <div className="bookOrdLeft">
+                                <span className={`bookSideBadge ${isTokFiller ? "ask" : "bid"}`}>
+                                  {isTokFiller ? "Token Escrow" : "Bid Escrow"}
+                                </span>
+                                <span className="bookOrdPair">
+                                  {formatRawAmount(item.tokenAmount, dec, 4)} {sym}
+                                </span>
+                                <a
+                                  href={getMvcExplorerTxUrl(item.tokenTxid, network)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="bookOrdMeta"
+                                >
+                                  {shortHash(item.tokenTxid, 6, 4)}:{item.tokenVout} ↗
+                                </a>
+                              </div>
+                              <button
+                                type="button"
+                                className="bookRefundBtn"
+                                onClick={() => void handleRefundFillers([item])}
+                              >
+                                <Trans>Refund</Trans>
+                              </button>
+                            </div>
+                            <div className="bookOrdMid">
+                              <span>
+                                <Trans>Escrow</Trans>{" "}
+                                <b>
+                                  {shortHash(item.fillerTxid, 6, 4)}:{item.fillerVout}
+                                </b>
+                              </span>
+                              {isTokFiller && item.fillerSatoshis > 546 && (
+                                <span style={{ color: "var(--book-lime)" }}>
+                                  + {formatRawAmount(String(item.fillerSatoshis), SPACE_DECIMALS, 5)}{" "}
+                                  SPACE
+                                </span>
+                              )}
+                              <span style={{ color: "var(--book-text-3)" }}>
+                                {item.time ? formatClockTime(item.time * 1000) : "—"}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </>
+                )
+              ) : ordersTab === "open" ? (
                 !mvcAddress ? (
                   <div className="bookEmptyHint">
                     <Trans>Connect Metalet (MVC) to view and manage your live orders.</Trans>

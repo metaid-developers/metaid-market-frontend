@@ -474,9 +474,61 @@ export async function prepareOrderbookCancel(
   });
 }
 
+export interface OrderbookRefundableFiller {
+  kind: "bid_filler" | "token_filler";
+  fillerTxid: string;
+  fillerVout: number;
+  fillerSatoshis: number;
+  tokenTxid: string;
+  tokenVout: number;
+  tokenCodeHash: string;
+  tokenID: string;
+  tokenSymbol: string;
+  tokenDecimals: number;
+  tokenAmount: string;
+  time: number;
+}
+
+export async function fetchOrderbookRefundableFillers(
+  network: API.Network,
+  address: string,
+  limit = 80
+): Promise<OrderbookRefundableFiller[]> {
+  const prefix = getOrderbookApiPrefix(network);
+  const data = await obRequest<{
+    address: string;
+    items: OrderbookRefundableFiller[];
+  }>(`${prefix}/refund/list`, {
+    method: "GET",
+    params: { address, limit },
+  });
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export async function prepareOrderbookRefund(
+  network: API.Network,
+  payload: {
+    takerAddress: string;
+    items: Array<{
+      kind?: "bid_filler" | "token_filler";
+      fillerTxid: string;
+      fillerVout: number;
+      tokenTxid: string;
+      tokenVout: number;
+    }>;
+    feeRate?: number;
+  }
+): Promise<OrderbookPrepareResult> {
+  const prefix = getOrderbookApiPrefix(network);
+  return obRequest<OrderbookPrepareResult>(`${prefix}/refund/prepare`, {
+    method: "POST",
+    data: payload,
+  });
+}
+
 export async function submitOrderbookFinalize(
   network: API.Network,
-  kind: "place" | "take" | "cancel",
+  kind: "place" | "take" | "cancel" | "refund",
   payload: {
     draftId: string;
     signatures: OrderbookUserSignatureInput[];
