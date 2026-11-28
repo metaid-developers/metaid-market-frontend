@@ -797,6 +797,12 @@ export default function BookPage() {
           stage: "error",
           error: err?.message || "Orderbook execution failed",
         }));
+        // Always refresh book/orders/balances on failure so any evicted stale outpoints
+        // (e.g. txn-mempool-conflict) disappear from the UI immediately.
+        void loadPairData();
+        void loadUserOrders();
+        void loadPairs();
+        void refreshWalletBalances();
         return { ok: false, txids: [] };
       }
     },
@@ -1079,8 +1085,12 @@ export default function BookPage() {
             targetToken: Number(remainingRaw),
             ...priceLimitPayload,
           });
-        } catch {
-          crossQuote = null;
+        } catch (err: any) {
+          message.error(
+            err?.message || "Failed to check crossing orders; please refresh and retry."
+          );
+          void loadPairData();
+          return;
         }
         if (!crossQuote || crossQuote.legs.length === 0 || crossQuote.filledToken <= 0) {
           break;
