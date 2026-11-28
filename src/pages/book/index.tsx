@@ -1121,8 +1121,16 @@ export default function BookPage() {
             ...priceLimitPayload,
           });
         } catch (err: any) {
+          const msg = String(err?.message || "");
+          // Expected "no crossing / no fillable counterparty" responses from RouteTake mean
+          // nothing matches at this limit price — break out and post the resting Limit order.
+          if (
+            /no available (buy|sell) liquidity|no fillable orders satisfy minfill\/dust/i.test(msg)
+          ) {
+            break;
+          }
           message.error(
-            err?.message || "Failed to check crossing orders; please refresh and retry."
+            msg || "Failed to check crossing orders; please refresh and retry."
           );
           void loadPairData();
           return;
