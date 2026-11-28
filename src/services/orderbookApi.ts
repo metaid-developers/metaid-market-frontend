@@ -313,10 +313,12 @@ export async function fetchOrderbookPairs(
   };
 }
 
+export const DEFAULT_ORDERBOOK_PRECISION = 12;
+
 export async function fetchOrderbookDepth(
   network: API.Network,
   pair: string,
-  precision = 0,
+  precision = DEFAULT_ORDERBOOK_PRECISION,
   limit = 30
 ): Promise<OrderbookDepthSnapshot> {
   const prefix = getOrderbookApiPrefix(network);

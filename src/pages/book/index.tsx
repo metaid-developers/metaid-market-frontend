@@ -10,6 +10,7 @@ import { history, useModel, useParams } from "umi";
 import mvcIcon from "@/assets/mvc.png";
 import Trans from "@/components/Trans";
 import {
+  DEFAULT_ORDERBOOK_PRECISION,
   MetaletTokenBalanceItem,
   OrderbookDepthSnapshot,
   OrderbookKlineBar,
@@ -64,11 +65,12 @@ import "./index.less";
 
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 const PRECISION_OPTIONS = [
-  { label: "Raw (0)", value: 0 },
-  { label: "1e-2", value: 2 },
-  { label: "1e-4", value: 4 },
-  { label: "1e-6", value: 6 },
+  { label: "Exact", value: DEFAULT_ORDERBOOK_PRECISION },
   { label: "1e-8", value: 8 },
+  { label: "1e-6", value: 6 },
+  { label: "1e-4", value: 4 },
+  { label: "1e-2", value: 2 },
+  { label: "1", value: 0 },
 ];
 
 const INITIAL_MODAL: BookSignModalState = {
@@ -144,7 +146,7 @@ export default function BookPage() {
   );
 
   // Live Orderbook / Trades / Klines / User Orders
-  const [precision, setPrecision] = useState<number>(0);
+  const [precision, setPrecision] = useState<number>(DEFAULT_ORDERBOOK_PRECISION);
   const [depth, setDepth] = useState<OrderbookDepthSnapshot | null>(null);
   const [trades, setTrades] = useState<OrderbookTradeRecord[]>([]);
   const [klines, setKlines] = useState<OrderbookKlineBar[]>([]);
@@ -370,7 +372,7 @@ export default function BookPage() {
   useEffect(() => {
     if (!activePair) return;
     const refRaw = activePair.lastPrice || activePair.bestBid || activePair.bestAsk;
-    const human = rawPriceToHumanNumber(refRaw, tokenDecimals);
+    const human = rawPriceToHumanNumber(refRaw, tokenDecimals, quoteDecimals);
     if (human > 0) {
       setPriceInput(formatHumanPriceNumber(human));
     } else {
@@ -378,7 +380,7 @@ export default function BookPage() {
     }
     setRoutePlan(null);
     setQuoteError("");
-  }, [activePairKey, tokenDecimals]);
+  }, [activePairKey, tokenDecimals, quoteDecimals]);
 
   // Live RFC 6455 WebSocket subscription + reconnect
   useEffect(() => {
@@ -415,8 +417,15 @@ export default function BookPage() {
         ws.onmessage = (evt) => {
           try {
             const msg = JSON.parse(evt.data) as OrderbookWSMessage;
-            if (msg.channel === "depth" && msg.data && precision === 0) {
-              setDepth(msg.data as OrderbookDepthSnapshot);
+            if (msg.channel === "depth" && msg.data) {
+              const snap = msg.data as OrderbookDepthSnapshot;
+              if (snap.precision === precision) {
+                setDepth(snap);
+              } else {
+                void fetchOrderbookDepth(network, activePairKey, precision, 24)
+                  .then(setDepth)
+                  .catch(() => undefined);
+              }
             } else if (msg.channel === "depth") {
               void fetchOrderbookDepth(network, activePairKey, precision, 24)
                 .then(setDepth)

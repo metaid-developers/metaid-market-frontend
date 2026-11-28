@@ -184,6 +184,10 @@ export function formatHumanPriceFromRaw(
 
 export function formatHumanPriceNumber(human: number): string {
   if (!Number.isFinite(human) || human <= 0) return "—";
+  if (human < 0.000001) {
+    const fixed = human.toFixed(12).replace(/\.?0+$/, "");
+    return fixed === "0" ? human.toPrecision(4) : fixed;
+  }
   if (human < 0.001) return human.toFixed(8);
   if (human < 0.1) return human.toFixed(6);
   if (human < 10) return human.toFixed(5);
