@@ -205,14 +205,31 @@ export function rawPriceToHumanNumber(
   return raw * Math.pow(10, tokenDecimals - quoteDecimals);
 }
 
+export function formatRawToInputString(
+  raw: bigint | string | number,
+  decimals: number
+): string {
+  const s = formatRawAmount(String(raw), decimals, Math.min(8, Math.max(2, decimals)))
+    .replace(/,/g, "")
+    .trim();
+  if (!s || s === "—") return "";
+  if (s.includes(".")) {
+    return s.replace(/\.?0+$/, "");
+  }
+  return s;
+}
+
 export function formatSpreadPct(
   bestAskRaw: string | undefined,
   bestBidRaw: string | undefined
 ): string {
   const ask = Number(bestAskRaw || "0");
   const bid = Number(bestBidRaw || "0");
-  if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0 || ask < bid) {
+  if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0) {
     return "—";
+  }
+  if (ask < bid) {
+    return "Crossed";
   }
   return `${(((ask - bid) / ask) * 100).toFixed(2)}%`;
 }
