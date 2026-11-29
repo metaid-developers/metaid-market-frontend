@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { message } from "antd";
 import {
+  LinkOutlined,
   PlusOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
+import { Psbt, address as btcAddressLib } from "bitcoinjs-lib";
+import { Decimal } from "decimal.js";
 import { history, useModel, useParams } from "umi";
 import mvcIcon from "@/assets/mvc.png";
 import Trans from "@/components/Trans";
@@ -31,6 +34,7 @@ import {
   fetchOrderbookRefundableFillers,
   fetchOrderbookTrades,
   getOrderbookWsUrl,
+  listCustomOrderbookPair,
   prepareOrderbookCancel,
   prepareOrderbookPlace,
   prepareOrderbookRefund,
@@ -39,11 +43,14 @@ import {
   signOrderbookInputWithMetalet,
   submitOrderbookFinalize,
 } from "@/services/orderbookApi";
+import { buildTx, createPsbtInput, getNetworks, getUtxos } from "@/utils/psbtBuild";
+import { determineAddressInfo } from "@/utils/utlis";
 import { BookChart } from "./components/BookChart";
 import { BookSignModal, BookSignModalState } from "./components/SignModal";
 import {
   DEFAULT_ORDERBOOK_PAIRS,
   FEATURED_ORDERBOOK_TOKENS,
+  ORDERBOOK_LISTING_FEE_SATS,
   ORDER_ASK_V2_CODEHASH,
   ORDER_BID_V2_CODEHASH,
   ORDER_TOKEN_V2_CODEHASH,
@@ -56,6 +63,8 @@ import {
   formatSignedPct,
   formatSpreadPct,
   getMvcExplorerTxUrl,
+  getOrderbookListingFeeAddress,
+  getPairUrlSlug,
   getTokenAccentColor,
   humanPriceToContractFraction,
   isTokenPairKey,
@@ -63,6 +72,7 @@ import {
   parseAmountToRaw,
   pow10BigInt,
   rawPriceToHumanNumber,
+  resolvePairFromRoute,
   shortHash,
 } from "./utils";
 import "./index.less";
@@ -92,40 +102,59 @@ const INITIAL_MODAL: BookSignModalState = {
 };
 
 export default function BookPage() {
-  const { network } = useModel("wallet");
+  const { network, feeRate: walletFeeRate } = useModel("wallet");
   const { pair: routePair, quote: routeQuote } = useParams<{
     pair?: string;
     quote?: string;
   }>();
 
-  const initialPairFromUrl = (() => {
+  const rawRouteParam = useMemo(() => {
     if (routePair && routeQuote) {
-      return `${decodeURIComponent(routePair)}/${decodeURIComponent(routeQuote)}`.toLowerCase();
+      return `${decodeURIComponent(routePair)}/${decodeURIComponent(routeQuote)}`.trim();
     }
     if (routePair) {
-      return decodeURIComponent(routePair).toLowerCase();
+      return decodeURIComponent(routePair).trim();
     }
     if (typeof window !== "undefined") {
       const qp = new URLSearchParams(window.location.search).get("pair");
-      if (qp) return qp.trim().toLowerCase();
+      if (qp) return qp.trim();
     }
     return "";
+  }, [routePair, routeQuote]);
+
+  const initialSelectedPairKey = (() => {
+    const matched = resolvePairFromRoute(rawRouteParam, DEFAULT_ORDERBOOK_PAIRS);
+    if (matched) return matched.pairKey.toLowerCase();
+    return rawRouteParam.toLowerCase();
   })();
 
-  const syncPairUrl = useCallback((pairKey: string) => {
-    if (!pairKey) return;
-    if (pairKey.includes("/")) {
-      history.replace(`/book?pair=${encodeURIComponent(pairKey)}`);
-    } else {
-      history.replace(`/book/${encodeURIComponent(pairKey)}`);
-    }
-  }, []);
+  const syncPairUrl = useCallback(
+    (pair: Pick<OrderbookPairSummary, "pairKey" | "isTokenPair" | "symbol" | "quoteSymbol">, mode: "push" | "replace" = "push") => {
+      if (!pair?.pairKey) return;
+      const slug = getPairUrlSlug(pair);
+      const nextPath = `/book/${encodeURIComponent(slug)}`;
+      if (typeof window !== "undefined" && window.location.pathname === nextPath && !window.location.search) {
+        return;
+      }
+      if (mode === "replace") {
+        history.replace(nextPath);
+      } else {
+        history.push(nextPath);
+      }
+    },
+    []
+  );
 
   // Market & Pair state
   const [pairs, setPairs] = useState<OrderbookPairSummary[]>([]);
   const [customPairs, setCustomPairs] = useState<OrderbookPairSummary[]>([]);
   const [lastSeq, setLastSeq] = useState<number>(0);
-  const [selectedPairKey, setSelectedPairKey] = useState<string>(initialPairFromUrl);
+  const [listingFeeSats, setListingFeeSats] = useState<number>(ORDERBOOK_LISTING_FEE_SATS);
+  const [listingFeeAddress, setListingFeeAddress] = useState<string>(
+    getOrderbookListingFeeAddress(network)
+  );
+  const [listingCustomPair, setListingCustomPair] = useState<boolean>(false);
+  const [selectedPairKey, setSelectedPairKey] = useState<string>(initialSelectedPairKey);
   const [loadingPairs, setLoadingPairs] = useState<boolean>(true);
   const [apiNotice, setApiNotice] = useState<string>("");
 
@@ -220,9 +249,33 @@ export default function BookPage() {
     if (allPairs.length === 0) return undefined;
     return (
       allPairs.find((p) => p.pairKey.toLowerCase() === selectedPairKey) ||
+      resolvePairFromRoute(rawRouteParam, allPairs) ||
       allPairs[0]
     );
-  }, [allPairs, selectedPairKey]);
+  }, [allPairs, selectedPairKey, rawRouteParam]);
+
+  // Keep selectedPairKey synchronized with /book/TOKEN1_TOKEN2 route param (including browser Back/Forward)
+  useEffect(() => {
+    if (allPairs.length === 0) return;
+    if (rawRouteParam) {
+      const matched = resolvePairFromRoute(rawRouteParam, allPairs);
+      if (matched) {
+        const keyLow = matched.pairKey.toLowerCase();
+        if (keyLow !== selectedPairKey) {
+          setSelectedPairKey(keyLow);
+        }
+        // Normalize legacy /book/<pairKey> or lowercase /book/mc_space to canonical /book/MC_SPACE
+        const canonicalSlug = getPairUrlSlug(matched);
+        if (rawRouteParam !== canonicalSlug) {
+          syncPairUrl(matched, "replace");
+        }
+      }
+      return;
+    }
+    if (activePair) {
+      syncPairUrl(activePair, "replace");
+    }
+  }, [rawRouteParam, allPairs, activePair, selectedPairKey, syncPairUrl]);
 
   const activePairKey = activePair?.pairKey || "";
   const isTokenPair = Boolean(
@@ -317,11 +370,18 @@ export default function BookPage() {
   const loadPairs = useCallback(async () => {
     setLoadingPairs(true);
     try {
-      const { pairs: list, lastSeq: seq } = await fetchOrderbookPairs(network);
+      const {
+        pairs: list,
+        lastSeq: seq,
+        listingFeeSats: feeSats,
+        listingFeeAddress: feeAddr,
+      } = await fetchOrderbookPairs(network);
       setPairs(list);
       setLastSeq(seq);
+      if (feeSats && feeSats > 0) setListingFeeSats(feeSats);
+      if (feeAddr) setListingFeeAddress(feeAddr);
       setApiNotice("");
-      if (!selectedPairKey && list.length > 0) {
+      if (!selectedPairKey && !rawRouteParam && list.length > 0) {
         setSelectedPairKey(list[0].pairKey.toLowerCase());
       }
     } catch (err: any) {
@@ -329,7 +389,7 @@ export default function BookPage() {
     } finally {
       setLoadingPairs(false);
     }
-  }, [network, selectedPairKey]);
+  }, [network, selectedPairKey, rawRouteParam]);
 
   useEffect(() => {
     void loadPairs();
@@ -1318,42 +1378,200 @@ export default function BookPage() {
     if (h > 0) setPriceInput(formatHumanPriceNumber(h));
   };
 
-  // Add custom SPACE/FT or FT/FT pair locally so Maker can bootstrap a new market
-  const handleAddCustomPair = () => {
+  // List a custom SPACE/FT or FT/FT pair by paying the 300,000 sats BTC platform listing fee
+  const handleAddCustomPair = async () => {
+    if (listingCustomPair) return;
     const ch = customCodeHash.trim().toLowerCase();
     const tid = customTokenID.trim().toLowerCase();
-    const sym = customSymbol.trim().toUpperCase() || "TOKEN";
+    const sym = customSymbol.trim().toUpperCase();
     const dec = Math.max(0, Math.min(18, parseInt(customDecimals, 10) || 8));
-    if (ch.length !== 40 || tid.length !== 40) {
+    if (ch.length !== 40 || tid.length !== 40 || !/^[0-9a-f]{40}$/.test(ch) || !/^[0-9a-f]{40}$/.test(tid)) {
       message.warning("Base tokenCodeHash and tokenID must each be 40-char hex strings.");
       return;
     }
+    if (!sym || sym.length > 24) {
+      message.warning("Please enter a valid Base Symbol (e.g. MC, 1-24 chars).");
+      return;
+    }
+
+    let pairKey = `${ch}:${tid}`;
+    let qch = "";
+    let qtid = "";
+    let qsym = "SPACE";
+    let qdec = SPACE_DECIMALS;
 
     if (customQuoteMode === "token") {
-      const qch = customQuoteCodeHash.trim().toLowerCase();
-      const qtid = customQuoteTokenID.trim().toLowerCase();
-      const qsym = customQuoteSymbol.trim().toUpperCase() || "WBTC";
-      const qdec = Math.max(0, Math.min(18, parseInt(customQuoteDecimals, 10) || 8));
-      if (qch.length !== 40 || qtid.length !== 40) {
+      qch = customQuoteCodeHash.trim().toLowerCase();
+      qtid = customQuoteTokenID.trim().toLowerCase();
+      qsym = customQuoteSymbol.trim().toUpperCase();
+      qdec = Math.max(0, Math.min(18, parseInt(customQuoteDecimals, 10) || 8));
+      if (qch.length !== 40 || qtid.length !== 40 || !/^[0-9a-f]{40}$/.test(qch) || !/^[0-9a-f]{40}$/.test(qtid)) {
         message.warning("Quote tokenCodeHash and tokenID must each be 40-char hex strings.");
+        return;
+      }
+      if (!qsym || qsym.length > 24) {
+        message.warning("Please enter a valid Quote Symbol (e.g. WBTC, 1-24 chars).");
         return;
       }
       if (ch === qch && tid === qtid) {
         message.warning("Base token and Quote token must be distinct.");
         return;
       }
-      const pairKey = `${ch}:${tid}/${qch}:${qtid}`;
-      const newPair: OrderbookPairSummary = {
-        pairKey,
-        isTokenPair: true,
+      pairKey = `${ch}:${tid}/${qch}:${qtid}`;
+    }
+
+    // If this pair is already listed, jump straight to it without charging a listing fee
+    const alreadyListed = allPairs.find((p) => p.pairKey.toLowerCase() === pairKey);
+    if (alreadyListed) {
+      message.info(
+        `${alreadyListed.symbol || sym} / ${alreadyListed.quoteSymbol || qsym} is already listed — switched directly (no fee required).`
+      );
+      setSelectedPairKey(alreadyListed.pairKey.toLowerCase());
+      setShowCustomPair(false);
+      syncPairUrl(alreadyListed, "push");
+      return;
+    }
+
+    const wallet = (window as any).metaidwallet;
+    if (!wallet?.btc || typeof wallet.btc.signPsbt !== "function") {
+      message.warning("Please install and unlock Metalet wallet (BTC) to pay the listing fee.");
+      return;
+    }
+
+    const requiredFeeSats = listingFeeSats || ORDERBOOK_LISTING_FEE_SATS;
+    const targetFeeAddr = listingFeeAddress || getOrderbookListingFeeAddress(network);
+
+    setListingCustomPair(true);
+    try {
+      let payerAddr = "";
+      try {
+        payerAddr = await wallet.btc.getAddress();
+      } catch {
+        // will connect below
+      }
+      if (!payerAddr && typeof wallet.btc.connect === "function") {
+        const conn = await wallet.btc.connect();
+        payerAddr = conn?.address || (await wallet.btc.getAddress());
+      }
+      if (!payerAddr) {
+        throw new Error("Unable to read BTC address from Metalet wallet");
+      }
+      const pubKeyHex = await wallet.btc.getPublicKey();
+      if (!pubKeyHex) {
+        throw new Error("Unable to read BTC public key from Metalet wallet");
+      }
+
+      const rawUtxos = await getUtxos(payerAddr, network);
+      const spendableUtxos = (rawUtxos || [])
+        .map((u: any) => {
+          const val = Number(u?.satoshis ?? u?.satoshi ?? 0);
+          return {
+            ...u,
+            satoshis: val,
+            satoshi: val,
+          };
+        })
+        .filter((u: any) => u.satoshis > 600);
+
+      if (spendableUtxos.length === 0) {
+        throw new Error(
+          `Insufficient BTC balance. Custom pair listing requires ${(requiredFeeSats / 1e8).toFixed(4)} BTC (${requiredFeeSats.toLocaleString()} sats) + miner fee.`
+        );
+      }
+
+      const btcFeeRate = Math.max(Number(walletFeeRate) || 5, 1);
+      const btcNet = getNetworks(network);
+      const addrType = determineAddressInfo(payerAddr).toUpperCase();
+      const payerScript = btcAddressLib.toOutputScript(payerAddr, btcNet);
+      const pubKeyBuf = Buffer.from(pubKeyHex, "hex");
+
+      const payRes = await buildTx(
+        spendableUtxos,
+        new Decimal(requiredFeeSats),
+        btcFeeRate,
+        { feeAddress: targetFeeAddr, feeSats: requiredFeeSats },
+        payerAddr,
+        async (params, selectedUTXOs, change, needChange, signPsbtFlag) => {
+          const psbt = new Psbt({ network: btcNet });
+          for (const u of selectedUTXOs) {
+            const inp = await createPsbtInput({
+              utxo: u,
+              addressType: addrType,
+              publicKey: pubKeyBuf,
+              script: payerScript,
+              network,
+            });
+            psbt.addInput(inp);
+          }
+          psbt.addOutput({
+            address: params.feeAddress,
+            value: params.feeSats,
+          });
+          const changeSats = Math.floor(change.toNumber());
+          if (needChange) {
+            psbt.addOutput({
+              address: payerAddr,
+              value: Math.max(546, changeSats),
+            });
+          } else if (changeSats >= 546) {
+            psbt.addOutput({
+              address: payerAddr,
+              value: changeSats,
+            });
+          }
+          if (!signPsbtFlag) return psbt;
+
+          const signedHex = await wallet.btc.signPsbt({
+            psbtHex: psbt.toHex(),
+            options: { autoFinalized: true },
+          });
+          if (typeof signedHex === "object") {
+            if ((signedHex as any)?.status === "canceled") {
+              throw new Error("BTC listing fee signature canceled");
+            }
+            throw new Error((signedHex as any)?.message || "Failed to sign BTC listing payment");
+          }
+          return Psbt.fromHex(signedHex);
+        },
+        true,
+        true
+      );
+
+      const listed = await listCustomOrderbookPair(network, {
         tokenCodeHash: ch,
         tokenID: tid,
         symbol: sym,
         decimals: dec,
-        quoteTokenCodeHash: qch,
-        quoteTokenID: qtid,
-        quoteSymbol: qsym,
-        quoteDecimals: qdec,
+        ...(customQuoteMode === "token"
+          ? {
+              quoteTokenCodeHash: qch,
+              quoteTokenID: qtid,
+              quoteSymbol: qsym,
+              quoteDecimals: qdec,
+            }
+          : {}),
+        payerAddress: payerAddr,
+        rawTx: payRes.rawTx,
+      });
+
+      const newPair: OrderbookPairSummary = listed.pair || {
+        pairKey: listed.pairKey || pairKey,
+        isTokenPair: customQuoteMode === "token",
+        tokenCodeHash: ch,
+        tokenID: tid,
+        symbol: sym,
+        decimals: dec,
+        ...(customQuoteMode === "token"
+          ? {
+              quoteTokenCodeHash: qch,
+              quoteTokenID: qtid,
+              quoteSymbol: qsym,
+              quoteDecimals: qdec,
+            }
+          : {
+              quoteSymbol: "SPACE",
+              quoteDecimals: SPACE_DECIMALS,
+            }),
         bestBid: "",
         bestAsk: "",
         lastPrice: "",
@@ -1363,36 +1581,23 @@ export default function BookPage() {
         askCount: 0,
         bidCount: 0,
       };
-      setCustomPairs((prev) => [newPair, ...prev.filter((p) => p.pairKey !== pairKey)]);
-      setSelectedPairKey(pairKey);
-      setShowCustomPair(false);
-      syncPairUrl(pairKey);
-      return;
-    }
 
-    const pairKey = `${ch}:${tid}`;
-    const newPair: OrderbookPairSummary = {
-      pairKey,
-      isTokenPair: false,
-      tokenCodeHash: ch,
-      tokenID: tid,
-      symbol: sym,
-      decimals: dec,
-      quoteSymbol: "SPACE",
-      quoteDecimals: SPACE_DECIMALS,
-      bestBid: "",
-      bestAsk: "",
-      lastPrice: "",
-      change24hPct: "0",
-      volume24hToken: 0,
-      volume24hSats: 0,
-      askCount: 0,
-      bidCount: 0,
-    };
-    setCustomPairs((prev) => [newPair, ...prev.filter((p) => p.pairKey !== pairKey)]);
-    setSelectedPairKey(pairKey);
-    setShowCustomPair(false);
-    syncPairUrl(pairKey);
+      setCustomPairs((prev) => [
+        newPair,
+        ...prev.filter((p) => p.pairKey.toLowerCase() !== newPair.pairKey.toLowerCase()),
+      ]);
+      setSelectedPairKey(newPair.pairKey.toLowerCase());
+      setShowCustomPair(false);
+      syncPairUrl(newPair, "push");
+      void loadPairs();
+      message.success(
+        `Listed ${newPair.symbol} / ${newPair.quoteSymbol}! BTC fee tx: ${shortHash(listed.paymentTxid, 8, 6)}`
+      );
+    } catch (err: any) {
+      message.error(err?.message || "Failed to pay BTC listing fee or list custom pair");
+    } finally {
+      setListingCustomPair(false);
+    }
   };
 
   // Prepare Ask/Bid rows (Asks sorted highest->lowest toward spread)
@@ -1580,6 +1785,18 @@ export default function BookPage() {
             )}
           </div>
 
+          <div className="bookCustomFeeNotice">
+            <span>
+              <Trans>Custom Pair Listing Fee</Trans>:{" "}
+              <b>
+                {(listingFeeSats / 1e8).toFixed(4)} BTC ({listingFeeSats.toLocaleString()} sats)
+              </b>
+            </span>
+            <span>
+              <Trans>Platform BTC Address</Trans>: <code>{listingFeeAddress}</code>
+            </span>
+          </div>
+
           <div className="bookCustomPairBar">
             <input
               placeholder="Base tokenCodeHash (40 hex)"
@@ -1604,9 +1821,17 @@ export default function BookPage() {
             <button
               type="button"
               className="bookCustomPairSubmit"
-              onClick={handleAddCustomPair}
+              disabled={listingCustomPair}
+              onClick={() => void handleAddCustomPair()}
             >
-              <Trans>Load Pair</Trans>
+              {listingCustomPair ? (
+                <Trans>Paying & Listing...</Trans>
+              ) : (
+                <>
+                  <Trans>Pay</Trans> {(listingFeeSats / 1e8).toFixed(3)} BTC &amp;{" "}
+                  <Trans>List</Trans>
+                </>
+              )}
             </button>
           </div>
 
@@ -1664,7 +1889,7 @@ export default function BookPage() {
                 className={`bookPairTile ${isAct ? "active" : ""}`}
                 onClick={() => {
                   setSelectedPairKey(p.pairKey.toLowerCase());
-                  syncPairUrl(p.pairKey);
+                  syncPairUrl(p, "push");
                 }}
               >
                 <div className="bookPairTop">
@@ -1900,6 +2125,12 @@ export default function BookPage() {
                       {formatClockTime(t.tradeTime)}
                       {t.isMempool && <i className="bookTag0c">0c</i>}
                     </span>
+                    <span
+                      className="bookTxIconBadge"
+                      title={`View on MVCScan: ${t.txid}`}
+                    >
+                      <LinkOutlined />
+                    </span>
                   </a>
                 ))
               ) : (
@@ -2117,9 +2348,13 @@ export default function BookPage() {
                                   href={getMvcExplorerTxUrl(item.tokenTxid, network)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="bookOrdMeta"
+                                  className="bookTxIconLink"
+                                  title={`View on MVCScan: ${item.tokenTxid}`}
                                 >
-                                  {shortHash(item.tokenTxid, 6, 4)}:{item.tokenVout} ↗
+                                  <LinkOutlined />
+                                  <span>
+                                    {shortHash(item.tokenTxid, 6, 4)}:{item.tokenVout}
+                                  </span>
                                 </a>
                               </div>
                               <button
@@ -2133,9 +2368,18 @@ export default function BookPage() {
                             <div className="bookOrdMid">
                               <span>
                                 <Trans>Escrow</Trans>{" "}
-                                <b>
-                                  {shortHash(item.fillerTxid, 6, 4)}:{item.fillerVout}
-                                </b>
+                                <a
+                                  href={getMvcExplorerTxUrl(item.fillerTxid, network)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="bookTxIconLink"
+                                  title={`View on MVCScan: ${item.fillerTxid}`}
+                                >
+                                  <LinkOutlined />
+                                  <span>
+                                    {shortHash(item.fillerTxid, 6, 4)}:{item.fillerVout}
+                                  </span>
+                                </a>
                               </span>
                               {isTokFiller && item.fillerSatoshis > 546 && (
                                 <span style={{ color: "var(--book-lime)" }}>
@@ -2188,9 +2432,21 @@ export default function BookPage() {
                               {sym} / {qSym}
                             </span>
                             <span className="bookOrdMeta">
-                              {isTok ? "OrderTokenV2" : isAsk ? "OrderAskV2" : "OrderBidV2"} · {shortHash(ord.txid, 6, 4)}:{ord.vout}
-                              {ord.isMempool && <i className="bookTag0c">0-conf</i>}
+                              {isTok ? "OrderTokenV2" : isAsk ? "OrderAskV2" : "OrderBidV2"}
                             </span>
+                            <a
+                              href={getMvcExplorerTxUrl(ord.txid, network)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="bookTxIconLink"
+                              title={`View on MVCScan: ${ord.txid}`}
+                            >
+                              <LinkOutlined />
+                              <span>
+                                {shortHash(ord.txid, 6, 4)}:{ord.vout}
+                              </span>
+                            </a>
+                            {ord.isMempool && <i className="bookTag0c">0-conf</i>}
                           </div>
                           <button
                             type="button"
@@ -2240,9 +2496,13 @@ export default function BookPage() {
                         href={getMvcExplorerTxUrl(t.txid, network)}
                         target="_blank"
                         rel="noreferrer"
-                        className="bookOrdMeta"
+                        className="bookTxIconLink"
+                        title={`View on MVCScan: ${t.txid}`}
                       >
-                        {formatClockTime(t.tradeTime)} · {shortHash(t.txid, 6, 4)} ↗
+                        <LinkOutlined />
+                        <span>
+                          {formatClockTime(t.tradeTime)} · {shortHash(t.txid, 6, 4)}
+                        </span>
                       </a>
                     </div>
                     <div className="bookOrdMid">

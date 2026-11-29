@@ -570,7 +570,8 @@
 
 .bookFillRow {
   display: grid;
-  grid-template-columns: 1.05fr 0.9fr 0.85fr;
+  grid-template-columns: 1fr 0.85fr 0.85fr auto;
+  gap: 6px;
   align-items: center;
   padding: 5px 8px;
   border-radius: 8px;
@@ -580,10 +581,68 @@
 
   &:hover {
     background: var(--book-card-3);
+
+    .bookTxIconBadge {
+      color: var(--book-lime);
+      border-color: var(--book-lime-line);
+      background: rgba(212, 246, 107, 0.1);
+    }
   }
 
   span:not(:first-child) {
     text-align: right;
+  }
+}
+
+.bookTxIconBadge,
+.bookTxIconLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--book-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--book-text-3);
+  font-family: var(--book-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    color: var(--book-lime);
+    border-color: var(--book-lime-line);
+    background: rgba(212, 246, 107, 0.1);
+  }
+}
+
+.bookCustomFeeNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  font-size: 11.5px;
+  color: var(--book-text-2);
+
+  b {
+    color: #fbbf24;
+    font-family: var(--book-mono);
+  }
+
+  code {
+    font-family: var(--book-mono);
+    font-size: 11px;
+    color: var(--book-text-1);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 6px;
+    border-radius: 6px;
   }
 }
 

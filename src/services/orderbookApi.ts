@@ -301,16 +301,58 @@ async function obRequest<T>(url: string, options: Record<string, any>): Promise<
 
 export async function fetchOrderbookPairs(
   network: API.Network
-): Promise<{ pairs: OrderbookPairSummary[]; lastSeq: number }> {
+): Promise<{
+  pairs: OrderbookPairSummary[];
+  lastSeq: number;
+  listingFeeSats?: number;
+  listingFeeAddress?: string;
+}> {
   const prefix = getOrderbookApiPrefix(network);
-  const data = await obRequest<{ pairs: OrderbookPairSummary[]; lastSeq: number }>(
-    `${prefix}/pairs`,
-    { method: "GET" }
-  );
+  const data = await obRequest<{
+    pairs: OrderbookPairSummary[];
+    lastSeq: number;
+    listingFeeSats?: number;
+    listingFeeAddress?: string;
+  }>(`${prefix}/pairs`, { method: "GET" });
   return {
     pairs: Array.isArray(data?.pairs) ? data.pairs : [],
     lastSeq: typeof data?.lastSeq === "number" ? data.lastSeq : 0,
+    listingFeeSats:
+      typeof data?.listingFeeSats === "number" && data.listingFeeSats > 0
+        ? data.listingFeeSats
+        : undefined,
+    listingFeeAddress:
+      typeof data?.listingFeeAddress === "string" && data.listingFeeAddress.trim()
+        ? data.listingFeeAddress.trim()
+        : undefined,
   };
+}
+
+export async function listCustomOrderbookPair(
+  network: API.Network,
+  payload: {
+    tokenCodeHash: string;
+    tokenID: string;
+    symbol: string;
+    decimals: number;
+    quoteTokenCodeHash?: string;
+    quoteTokenID?: string;
+    quoteSymbol?: string;
+    quoteDecimals?: number;
+    payerAddress?: string;
+    rawTx: string;
+  }
+): Promise<{
+  pairKey: string;
+  pair?: OrderbookPairSummary;
+  paymentTxid: string;
+  paidSats: number;
+}> {
+  const prefix = getOrderbookApiPrefix(network);
+  return obRequest(`${prefix}/pairs/list`, {
+    method: "POST",
+    data: payload,
+  });
 }
 
 export const DEFAULT_ORDERBOOK_PRECISION = 12;

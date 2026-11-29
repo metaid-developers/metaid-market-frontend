@@ -1,7 +1,13 @@
 import type { OrderbookPairSummary } from "@/services/orderbookApi";
+import { MAINNET_PIN_FEE_ADDRESS, TESTNET_PIN_FEE_ADDRESS } from "@/config";
 import { formatRawAmount, getMvcExplorerTxUrl, getTokenAccentColor, parseAmountToRaw, pow10BigInt, shortHash } from "@/pages/swap/utils";
 
 export { formatRawAmount, getMvcExplorerTxUrl, getTokenAccentColor, parseAmountToRaw, pow10BigInt, shortHash };
+
+export const ORDERBOOK_LISTING_FEE_SATS = 300_000;
+export function getOrderbookListingFeeAddress(network: API.Network = "mainnet"): string {
+  return network === "testnet" ? TESTNET_PIN_FEE_ADDRESS : MAINNET_PIN_FEE_ADDRESS;
+}
 
 export const ORDER_ASK_V2_CODEHASH = "2704a8071b898b895b6d7bac3158959cea17c6d7";
 export const ORDER_BID_V2_CODEHASH = "fdf3bc81875c241e4bb58c54fe3272ad6bbccebc";
@@ -101,15 +107,41 @@ function makePresetPair(
 const [TK_WBTC, TK_METAID, TK_MC] = FEATURED_ORDERBOOK_TOKENS;
 
 export const DEFAULT_ORDERBOOK_PAIRS: OrderbookPairSummary[] = [
+  makePresetPair(TK_MC),              // MC / SPACE
   makePresetPair(TK_WBTC),            // WBTC / SPACE
   makePresetPair(TK_METAID, TK_WBTC), // METAID / WBTC
-  makePresetPair(TK_MC, TK_WBTC),     // MC / WBTC
-  makePresetPair(TK_METAID),          // METAID / SPACE
-  makePresetPair(TK_MC),              // MC / SPACE
 ];
 
 export function isTokenPairKey(pairKey: string | undefined): boolean {
   return Boolean(pairKey && pairKey.includes("/"));
+}
+
+export function getPairUrlSlug(pair: Pick<OrderbookPairSummary, "pairKey" | "isTokenPair" | "symbol" | "quoteSymbol">): string {
+  const base = (pair.symbol || "").trim().toUpperCase().replace(/[^A-Z0-9.-]/g, "");
+  const isTok = Boolean(pair.isTokenPair || isTokenPairKey(pair.pairKey));
+  const quote = (pair.quoteSymbol || (isTok ? "" : "SPACE"))
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9.-]/g, "");
+  if (base && quote) {
+    return `${base}_${quote}`;
+  }
+  return pair.pairKey;
+}
+
+export function resolvePairFromRoute(
+  routeParam: string | undefined,
+  pairsList: OrderbookPairSummary[]
+): OrderbookPairSummary | undefined {
+  if (!routeParam || pairsList.length === 0) return undefined;
+  const cleaned = routeParam.trim().toLowerCase();
+  if (!cleaned) return undefined;
+  // 1. Exact pairKey match (backward compatibility)
+  const exactKey = pairsList.find((p) => p.pairKey.toLowerCase() === cleaned);
+  if (exactKey) return exactKey;
+  // 2. Human slug match e.g. MC_SPACE, WBTC_SPACE, METAID_WBTC (also accept MC-SPACE)
+  const slugTarget = cleaned.replace(/-/g, "_");
+  return pairsList.find((p) => getPairUrlSlug(p).toLowerCase() === slugTarget);
 }
 
 function gcdBigInt(a: bigint, b: bigint): bigint {
