@@ -34,6 +34,12 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
+  {
+    label: "NFT",
+    key: "/nft",
+    icon: book2,
+    activeIvon: book1,
+  },
   // Hidden from navigation until Book / Swap are ready for public launch; direct /book and /swap routes remain accessible.
   // {
   //   label: "Book",
@@ -54,7 +60,8 @@ export default () => {
   const isItemActive = (key: string) =>
     path === key ||
     (key === "/swap" && path.startsWith("/swap/")) ||
-    (key === "/book" && path.startsWith("/book/"));
+    (key === "/book" && path.startsWith("/book/")) ||
+    (key === "/nft" && path.startsWith("/nft"));
   const onClick = (key: string) => {
     history.push(key);
   };
