@@ -1,4 +1,5 @@
 import BigNumber from "bignumber.js";
+import { getIntl, getLocale } from "umi";
 import { NftCurrency } from "@/services/nftApi";
 import spaceIcon from "@/assets/nft/space.png";
 import wbtcIcon from "@/assets/nft/wbtc.png";
@@ -92,6 +93,15 @@ export function friendlyNftError(err: any, decimals = 8): string {
   const msg = String(err?.message || "Transaction failed");
   if (status === 409) return "该 NFT 正在被他人购买";
   if (status === 503 && msg.includes("fee address")) return "购买暂未开放";
+  const intl = getIntl(getLocale());
+  if (msg.toLowerCase().includes("already listed")) {
+    return intl.formatMessage({ id: "This NFT is already listed" });
+  }
+  if (msg.includes("txn-mempool-conflict")) {
+    return intl.formatMessage({
+      id: "An input was already spent by another unconfirmed transaction — the NFT may already be listed; nothing further was broadcast.",
+    });
+  }
   const shortfall = (err as any)?.fundingShortfall;
   if (shortfall) {
     const need = rawToDisplay(shortfall.need, decimals);

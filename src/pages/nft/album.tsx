@@ -386,7 +386,21 @@ export default function NftAlbumPage() {
       body.ftTokenID = cur.tokenId || cur.tokenID || cur.key.split(":")[1];
     }
     setListFor(null);
-    await execute("list", body, "List NFT");
+    const fin = await execute("list", body, "List NFT");
+    if (fin?.status === "completed") {
+      // optimistic: the NFT is inside the listing contract now — drop it from
+      // the local wallet/picker state before the refresh round-trip
+      setWallet((w) => ({
+        ...w,
+        owned: w.owned.filter(
+          (o) =>
+            !(
+              Number(o.tokenIndex) === Number(item.tokenIndex) &&
+              String(o.genesis) === genesis
+            ),
+        ),
+      }));
+    }
   };
 
   const visibleOwned = wallet.owned.filter(
@@ -428,7 +442,9 @@ export default function NftAlbumPage() {
           {!collection.bannerUrl && (
             <div className="collage">
               {bannerImgs.map((src, i) => (
-                <NftImage key={i} src={src} alt="" />
+                <div className="tile" key={i}>
+                  <NftImage src={src} alt="" />
+                </div>
               ))}
             </div>
           )}
@@ -892,6 +908,7 @@ export default function NftAlbumPage() {
           feeConfig={feeConfig}
           onCancel={() => setListFor(null)}
           onSubmit={listModalSubmit}
+          busy={loading}
         />
       )}
       <SignProgressModal
@@ -911,6 +928,7 @@ function ListModal({
   feeConfig,
   onCancel,
   onSubmit,
+  busy,
 }: {
   collection: NftCollection;
   items: NftOwnedItem[];
@@ -920,6 +938,7 @@ function ListModal({
   feeConfig: NftConfig;
   onCancel: () => void;
   onSubmit: (c: NftCurrency, price: string, item: NftOwnedItem) => void;
+  busy?: boolean;
 }) {
   const [curKey, setCurKey] = useState(currencies[0]?.key || "SPACE");
   const [price, setPrice] = useState("");
@@ -1069,7 +1088,7 @@ function ListModal({
       </div>
       <button
         className="btn-lime mcta"
-        disabled={!raw || !selected}
+        disabled={!raw || !selected || busy}
         onClick={() => selected && onSubmit(cur, price, selected)}
       >
         <Trans>签名挂单</Trans>

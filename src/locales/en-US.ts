@@ -1,4 +1,7 @@
 export default {
+  "This NFT is already listed": "This NFT is already listed",
+  "An input was already spent by another unconfirmed transaction — the NFT may already be listed; nothing further was broadcast.": "An input was already spent by another unconfirmed transaction — the NFT may already be listed; nothing further was broadcast.",
+
   "List For Sale": "List For Sale",
   Avg: "Avg",
   Banner: "Banner",

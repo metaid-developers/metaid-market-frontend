@@ -140,7 +140,9 @@ export default function NftHomePage() {
                 ) : (
                   <div className="collage">
                     {imgs.map((src, j) => (
-                      <NftImage key={j} src={src} alt="" />
+                      <div className="tile" key={j}>
+                        <NftImage src={src} alt="" />
+                      </div>
                     ))}
                   </div>
                 )}

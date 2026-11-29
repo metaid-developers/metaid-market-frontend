@@ -1,4 +1,7 @@
 export default {
+  "This NFT is already listed": "该 NFT 已在售，请勿重复挂单",
+  "An input was already spent by another unconfirmed transaction — the NFT may already be listed; nothing further was broadcast.": "输入已被另一笔未确认交易花费——该 NFT 可能已在挂单中，后续交易未广播。",
+
   Banner: "Banner",
   codeHash: "codeHash",
   genesis: "genesis",
