@@ -17,26 +17,25 @@ const ROOT =
 const SHOTS = "/tmp/nft-ui-shots";
 const BASE = process.env.NFT_UI_BASE || "http://127.0.0.1:8000";
 const ADMIN_KEY = process.env.NFT_ADMIN_KEY || "";
-const TEST_GENESIS = process.env.NFT_E2E_GENESIS || "ec3efc54467bba3c7d4da63aaa7cd899102ded0b";
+const TEST_GENESIS =
+  process.env.NFT_E2E_GENESIS || "ec3efc54467bba3c7d4da63aaa7cd899102ded0b";
+function readKey(envName) {
+  try {
+    if (process.env[envName])
+      return JSON.parse(fs.readFileSync(process.env[envName], "utf8"));
+  } catch {}
+  return { wif: new mvc.PrivateKey().toWIF() };
+}
 const keys = {
-  A: JSON.parse(
-    fs.readFileSync(
-      process.env.NFT_E2E_SELLER_KEY_FILE || "",
-      "utf8",
-    ),
-  ),
-  B: JSON.parse(
-    fs.readFileSync(
-      process.env.NFT_E2E_BUYER_KEY_FILE || "",
-      "utf8",
-    ),
-  ),
+  A: readKey("NFT_E2E_SELLER_KEY_FILE"),
+  B: readKey("NFT_E2E_BUYER_KEY_FILE"),
 };
 for (const [k, v] of Object.entries(keys)) {
   v.priv = mvc.PrivateKey.fromWIF(v.wif);
   v.addr = v.priv.toAddress().toString();
 }
 let active = "A";
+let addressOverride = "";
 const finals = [];
 const consoleErrors = [];
 
@@ -84,19 +83,57 @@ async function makePage(browser, viewport = { width: 1440, height: 1000 }) {
         });
     } catch {}
   });
-  await page.exposeFunction("__nftGetAddress", () => keyFor(active).addr);
+  await page.exposeFunction(
+    "__nftGetAddress",
+    () => addressOverride || keyFor(active).addr,
+  );
   await page.exposeFunction("__nftGetPublicKey", () =>
     toHex(keyFor(active).priv.publicKey),
   );
+  await page.exposeFunction("__nftGetBtcAddress", () => keyFor(active).addr);
   await page.exposeFunction("__nftSignTransaction", signActive);
   await page.addInitScript(() => {
+    window.__nftConnectCount = 0;
     window.metaidwallet = {
-      connect: async () => true,
+      connect: async () => {
+        window.__nftConnectCount += 1;
+        return true;
+      },
+      getNetwork: async () => ({ network: "mainnet", status: "connected" }),
+      switchNetwork: async () => ({ status: "ok" }),
+      on: () => undefined,
+      removeListener: () => undefined,
       getAddress: async () => window.__nftGetAddress(),
       getPublicKey: async () => window.__nftGetPublicKey(),
       signTransaction: async (payload) => window.__nftSignTransaction(payload),
+      btc: {
+        getAddress: async () => window.__nftGetBtcAddress(),
+        getPublicKey: async () => window.__nftGetPublicKey(),
+        getUtxos: async () => [],
+        signMessage: async () => "00",
+      },
     };
   });
+  const fulfillAuth = (route, data) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ code: 0, message: "ok", data }),
+    });
+  await page.route("**/api/v1/auth/challenge", (route) =>
+    fulfillAuth(route, {
+      message: "test",
+      nonce: "test-nonce",
+      expiresAt: Date.now() + 3600000,
+    }),
+  );
+  await page.route("**/api/v1/auth/login", (route) =>
+    fulfillAuth(route, {
+      token: "test-session",
+      publicKey: "test-pub",
+      expiresAt: Date.now() + 3600000,
+    }),
+  );
+  await page.route("**/api/v1/auth/test", (route) => fulfillAuth(route, {}));
   return page;
 }
 
@@ -108,7 +145,9 @@ async function shot(page, name) {
         if (!slides.length) return true;
         return slides.every((slide) => {
           const opacity = Number(getComputedStyle(slide).opacity);
-          return slide.classList.contains("on") ? opacity > 0.95 : opacity < 0.05;
+          return slide.classList.contains("on")
+            ? opacity > 0.95
+            : opacity < 0.05;
         });
       },
       { timeout: 3500 },
@@ -133,7 +172,12 @@ async function checkImages(page, label) {
     );
 }
 async function waitNftUi(page) {
-  await page.waitForSelector(".nft-page", { timeout: 20000 });
+  try {
+    await page.waitForSelector(".nft-page", { timeout: 20000 });
+  } catch (e) {
+    console.log("consoleErrorsSoFar", consoleErrors.slice(0, 10).join("\n"));
+    throw e;
+  }
   await page
     .waitForLoadState("networkidle", { timeout: 30000 })
     .catch(() => {});
@@ -189,12 +233,32 @@ async function closeSuccess(page) {
       .catch(() => {});
 }
 
+async function loginAs(page, address) {
+  addressOverride = address;
+  const btcAddress = keys.A.addr;
+  const pub = toHex(keys.A.priv.publicKey);
+  await page.evaluate(
+    ({ btcAddress, pub }) =>
+      localStorage.setItem(
+        "walletParams",
+        JSON.stringify({ address: btcAddress, pub }),
+      ),
+    { btcAddress, pub },
+  );
+}
+
+async function connectCount(page) {
+  return page.evaluate(() => window.__nftConnectCount || 0);
+}
+
 async function screenshots(browser) {
   const page = await makePage(browser);
   await page.goto(`${BASE}/nft`, { waitUntil: "domcontentloaded" });
   await waitNftUi(page);
   await shot(page, "01-home");
   await checkImages(page, "home");
+  if ((await connectCount(page)) !== 0)
+    throw new Error("wallet connect invoked while browsing home logged out");
   for (const [name, genesis] of [
     ["02-album-529cf4", "529cf41a72a1b61fe9c2fb91e7bc05616f9b769c"],
     ["03-album-005d69", "005d69cba8c80e6978157e146f998c21288a9d49"],
@@ -206,6 +270,10 @@ async function screenshots(browser) {
     await waitNftUi(page);
     await shot(page, name);
     await checkImages(page, name);
+    if ((await connectCount(page)) !== 0)
+      throw new Error(
+        `wallet connect invoked while browsing ${name} logged out`,
+      );
   }
   await page.goto(`${BASE}/nft/529cf41a72a1b61fe9c2fb91e7bc05616f9b769c`, {
     waitUntil: "domcontentloaded",
@@ -227,27 +295,69 @@ async function screenshots(browser) {
       .click()
       .catch(() => {});
   }
-  await page.goto(`${BASE}/nft/${TEST_GENESIS}`, {
+  const holderGenesis = "005d69cba8c80e6978157e146f998c21288a9d49";
+  const holderAddress = "176C9RPWDggnvdVcWG3wrZEJcm1bHTcKM5";
+  await page.goto(`${BASE}/nft/${holderGenesis}`, {
     waitUntil: "domcontentloaded",
   });
+  await loginAs(page, holderAddress);
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitNftUi(page);
   await page
     .locator(".tab", { hasText: /我的 NFT|My NFTs/ })
     .first()
     .click()
     .catch(() => {});
-  await page.waitForTimeout(1400);
+  await page.waitForTimeout(2400);
+  const myNftImages = await page.$$eval(
+    ".nft-grid img",
+    (imgs) => imgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+  );
+  const myNftCards = await page.locator(".nft-grid .ncard").count();
+  const myNftText = await page
+    .locator(".nft-grid")
+    .textContent()
+    .catch(() => "");
   await shot(page, "06-my-nft");
-  const listBtn = page.locator(".ncard .btn-lime").first();
-  if (await listBtn.count()) {
-    await listBtn.click().catch(() => {});
-    await page.waitForTimeout(800);
-    await shot(page, "07-list-modal");
-    await page
-      .locator(".nft-modal .ant-modal-close")
-      .click()
-      .catch(() => {});
+  if (myNftImages < 1) {
+    console.log(
+      "myNft debug",
+      JSON.stringify({
+        cards: myNftCards,
+        text: myNftText?.slice(0, 160),
+        consoleErrors,
+      }),
+    );
+    throw new Error("我的 NFT shows no loaded images for the MetaBot holder");
   }
+  const listBtn = page.locator(".ncard .btn-lime").first();
+  await listBtn.waitFor({ timeout: 15000 });
+  await listBtn.click();
+  await page.waitForSelector(".nft-modal .picker-grid", { timeout: 8000 });
+  await page.waitForTimeout(1200);
+  const pickerCount = await page.locator(".picker-item").count();
+  const pickerImages = await page.$$eval(
+    ".picker-item img",
+    (imgs) => imgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+  );
+  if (pickerCount < 1 || pickerImages < 1)
+    throw new Error(
+      `list picker missing images: items=${pickerCount} loaded=${pickerImages}`,
+    );
+  if (pickerCount > 1) {
+    const before = await page.locator(".picker-summary .nid").textContent();
+    await page.locator(".picker-item").nth(1).click();
+    await page.waitForTimeout(300);
+    const after = await page.locator(".picker-summary .nid").textContent();
+    if (before === after)
+      throw new Error("list picker selection did not switch");
+  }
+  await shot(page, "07-list-modal");
+  await page
+    .locator(".nft-modal .ant-modal-close")
+    .click()
+    .catch(() => {});
+  addressOverride = "";
   await page.goto(`${BASE}/nft/admin`, { waitUntil: "domcontentloaded" });
   await waitNftUi(page);
   await page
@@ -261,17 +371,16 @@ async function screenshots(browser) {
   await page.waitForTimeout(1800);
   const sampleImage =
     "https://www.metalet.space/metafile/compress/c0637692232bcdd0342770b4871f2de7f8388c44a105f74ea6aec2bc12feb8b2.png";
-  const collectionInputs = page
-    .locator(".admin-form")
-    .first()
-    .locator("input");
+  const collectionInputs = page.locator(".admin-form").first().locator("input");
   for (const index of [4, 5, 6]) {
     await collectionInputs
       .nth(index)
       .fill(sampleImage)
       .catch(() => {});
   }
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await page
+    .waitForLoadState("networkidle", { timeout: 15000 })
+    .catch(() => {});
   await page.waitForTimeout(900);
   const previewCount = await page.locator(".admin-inline-preview").count();
   if (previewCount < 3)
@@ -298,8 +407,7 @@ async function screenshots(browser) {
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
-  if (homeOverflow)
-    consoleErrors.push("390px home has horizontal overflow");
+  if (homeOverflow) consoleErrors.push("390px home has horizontal overflow");
   await mob.close();
 }
 
