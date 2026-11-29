@@ -117,7 +117,7 @@ export default function NftHomePage() {
                       .map((x) => x.imageUrl)
                       .filter(Boolean)) as string[])
               : [];
-            const imgs = Array.from({ length: 36 }, (_, j) =>
+            const imgs = Array.from({ length: 72 }, (_, j) =>
               baseImgs.length ? baseImgs[j % baseImgs.length] : undefined,
             );
             const title = b?.title || col?.name || "NFT";

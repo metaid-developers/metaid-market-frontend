@@ -14,7 +14,7 @@ const { mvc, signTx, toHex } = coreRequire("mvc-scrypt");
 
 const ROOT =
   "/Users/tusm/Documents/MetaID_Projects/worktrees/metaid-market-frontend-nft";
-const SHOTS = "/tmp/nft-ui-shots";
+const SHOTS = process.env.NFT_SHOT_DIR || "/tmp/nft-ui-shots";
 const BASE = process.env.NFT_UI_BASE || "http://127.0.0.1:8000";
 const ADMIN_KEY = process.env.NFT_ADMIN_KEY || "";
 const TEST_GENESIS =
@@ -194,9 +194,15 @@ async function waitNftUi(page) {
     imgs
       .filter((i) => {
         const r = i.getBoundingClientRect();
+        // intersecting the viewport — images in mosaic columns cropped away by
+        // overflow:hidden legitimately stay lazy-unloaded
         const visible =
           r.width > 0 &&
           r.height > 0 &&
+          r.right > 0 &&
+          r.bottom > 0 &&
+          r.left < window.innerWidth &&
+          r.top < window.innerHeight &&
           getComputedStyle(i).visibility !== "hidden";
         return visible && i.src && (!i.complete || i.naturalWidth === 0);
       })
