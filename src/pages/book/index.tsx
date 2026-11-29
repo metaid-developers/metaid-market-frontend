@@ -2313,7 +2313,7 @@ export default function BookPage() {
           </div>
 
           {/* My Active Orders & Partial Fill UTXO Chain */}
-          <div className="bookCard">
+          <div className="bookCard bookOrdersCard">
             <div className="bookCardHead">
               <div>
                 <div className="bookCardTitle">

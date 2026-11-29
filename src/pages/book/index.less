@@ -738,10 +738,40 @@
 }
 
 /* Active Orders Cards */
+.bookOrdersCard {
+  display: flex;
+  flex-direction: column;
+  /* Max height aligned with Left Column (L2 Book ~608px + 14px gap + Live Fills ~339px - Chart Card ~440px - 14px gap ≈ 507px) */
+  max-height: 508px;
+}
+
 .bookOrderList {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+
+    &:hover {
+      background: rgba(212, 246, 107, 0.35);
+    }
+  }
 }
 
 .bookOrdItem {
