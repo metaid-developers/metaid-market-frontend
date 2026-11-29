@@ -69,6 +69,7 @@ import {
   humanPriceToContractFraction,
   isTokenPairKey,
   lookupFeaturedToken,
+  mergeTradeIntoKlines,
   parseAmountToRaw,
   pow10BigInt,
   rawPriceToHumanNumber,
@@ -185,6 +186,10 @@ export default function BookPage() {
   const [klines, setKlines] = useState<OrderbookKlineBar[]>([]);
   const [chartTab, setChartTab] = useState<"kline" | "depth">("kline");
   const [timeframe, setTimeframe] = useState<string>("15m");
+  const timeframeRef = useRef<string>(timeframe);
+  useEffect(() => {
+    timeframeRef.current = timeframe;
+  }, [timeframe]);
   const [ordersTab, setOrdersTab] = useState<"open" | "filled" | "refund">("open");
   const [userOrders, setUserOrders] = useState<OrderbookLiveOrder[]>([]);
   const [refundableFillers, setRefundableFillers] = useState<OrderbookRefundableFiller[]>([]);
@@ -479,7 +484,51 @@ export default function BookPage() {
     let ws: WebSocket | null = null;
     let pingTimer: number | null = null;
     let retryTimer: number | null = null;
+    let tradeSyncTimer: number | null = null;
     let closedByEffect = false;
+    const seenWsTradeKeys = new Set<string>();
+
+    const applyDepthToPairs = (snap: OrderbookDepthSnapshot) => {
+      const snapKey = (snap.pairKey || activePairKey || "").toLowerCase();
+      if (!snapKey) return;
+      setPairs((prev) =>
+        prev.map((p) => {
+          if (p.pairKey.toLowerCase() !== snapKey) return p;
+          return {
+            ...p,
+            bestBid: snap.bestBid || "",
+            bestAsk: snap.bestAsk || "",
+            askCount: Array.isArray(snap.asks)
+              ? snap.asks.reduce((acc, lvl) => acc + (lvl.orderCount || 0), 0)
+              : p.askCount,
+            bidCount: Array.isArray(snap.bids)
+              ? snap.bids.reduce((acc, lvl) => acc + (lvl.orderCount || 0), 0)
+              : p.bidCount,
+          };
+        })
+      );
+    };
+
+    const scheduleTradeStatsSync = () => {
+      if (tradeSyncTimer) window.clearTimeout(tradeSyncTimer);
+      tradeSyncTimer = window.setTimeout(() => {
+        if (closedByEffect) return;
+        const tf = timeframeRef.current;
+        void fetchOrderbookKlines(network, activePairKey, tf, 120)
+          .then((kl) => {
+            if (!closedByEffect && timeframeRef.current === tf) setKlines(kl);
+          })
+          .catch(() => undefined);
+        void fetchOrderbookPairs(network)
+          .then(({ pairs: list, lastSeq: seq }) => {
+            if (!closedByEffect) {
+              setPairs(list);
+              setLastSeq(seq);
+            }
+          })
+          .catch(() => undefined);
+      }, 500);
+    };
 
     const connectWs = () => {
       if (closedByEffect) return;
@@ -510,19 +559,35 @@ export default function BookPage() {
             const msg = JSON.parse(evt.data) as OrderbookWSMessage;
             if (msg.channel === "depth" && msg.data) {
               const snap = msg.data as OrderbookDepthSnapshot;
+              applyDepthToPairs(snap);
               if (snap.precision === precision) {
                 setDepth(snap);
               } else {
                 void fetchOrderbookDepth(network, activePairKey, precision, 24)
-                  .then(setDepth)
+                  .then((d) => {
+                    setDepth(d);
+                    applyDepthToPairs(d);
+                  })
                   .catch(() => undefined);
               }
             } else if (msg.channel === "depth") {
               void fetchOrderbookDepth(network, activePairKey, precision, 24)
-                .then(setDepth)
+                .then((d) => {
+                  setDepth(d);
+                  applyDepthToPairs(d);
+                })
                 .catch(() => undefined);
             } else if (msg.channel === "trades" && msg.data) {
               const incoming = msg.data as OrderbookTradeRecord;
+              const incomingPair = (incoming.pairKey || activePairKey || "").toLowerCase();
+              const isNewTrade = !incoming.tradeKey || !seenWsTradeKeys.has(incoming.tradeKey);
+              if (incoming.tradeKey) {
+                seenWsTradeKeys.add(incoming.tradeKey);
+                if (seenWsTradeKeys.size > 200) {
+                  const firstKey = seenWsTradeKeys.values().next().value;
+                  if (firstKey) seenWsTradeKeys.delete(firstKey);
+                }
+              }
               setTrades((prev) => {
                 const next = [
                   incoming,
@@ -530,6 +595,29 @@ export default function BookPage() {
                 ];
                 return next.slice(0, 50);
               });
+              if (isNewTrade) {
+                if (incomingPair === activePairKey) {
+                  setKlines((prev) =>
+                    mergeTradeIntoKlines(prev, incoming, timeframeRef.current, 120)
+                  );
+                }
+                if (incoming.price) {
+                  setPairs((prev) =>
+                    prev.map((p) => {
+                      if (p.pairKey.toLowerCase() !== incomingPair) return p;
+                      return {
+                        ...p,
+                        lastPrice: incoming.price,
+                        volume24hToken:
+                          (p.volume24hToken || 0) + Number(incoming.fillToken || 0),
+                        volume24hSats:
+                          (p.volume24hSats || 0) + Number(incoming.satsAmount || 0),
+                      };
+                    })
+                  );
+                }
+                scheduleTradeStatsSync();
+              }
             } else if (msg.channel === "orders") {
               void loadUserOrders();
             }
@@ -557,6 +645,7 @@ export default function BookPage() {
       closedByEffect = true;
       if (pingTimer) window.clearInterval(pingTimer);
       if (retryTimer) window.clearTimeout(retryTimer);
+      if (tradeSyncTimer) window.clearTimeout(tradeSyncTimer);
       ws?.close();
     };
   }, [network, activePairKey, mvcAddress, precision, loadUserOrders]);
@@ -1615,7 +1704,14 @@ export default function BookPage() {
     [displayBids]
   );
 
-  const midPriceRaw = activePair?.lastPrice || depth?.bestBid || depth?.bestAsk || "";
+  const latestTradePrice =
+    trades.length > 0 &&
+    (trades[0].pairKey || "").toLowerCase() === activePairKey &&
+    trades[0].price
+      ? trades[0].price
+      : "";
+  const midPriceRaw =
+    latestTradePrice || activePair?.lastPrice || depth?.bestBid || depth?.bestAsk || "";
   const midPriceHuman = formatHumanPriceFromRaw(midPriceRaw, tokenDecimals, quoteDecimals);
   const spreadPct = formatSpreadPct(depth?.bestAsk, depth?.bestBid);
 

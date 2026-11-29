@@ -7,7 +7,7 @@ import {
   LockOutlined,
 } from "@ant-design/icons";
 import Trans from "@/components/Trans";
-import { getMvcExplorerTxUrl, shortHash } from "../utils";
+import { formatOrderbookError, getMvcExplorerTxUrl, shortHash } from "../utils";
 
 export interface BookSignModalState {
   open: boolean;
@@ -172,9 +172,17 @@ export const BookSignModal: React.FC<SignModalProps> = ({
           </div>
         )}
 
-        {state.stage === "error" && state.error && (
-          <div className="bookModalErrBox">{state.error}</div>
-        )}
+        {state.stage === "error" && state.error && (() => {
+          const parsed = formatOrderbookError(state.error);
+          return (
+            <div className="bookModalErrBox">
+              <div className="bookModalErrSummary">{parsed.summary}</div>
+              {parsed.detail && parsed.detail !== parsed.summary && (
+                <div className="bookModalErrDetail">{parsed.detail}</div>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="bookModalFooter">
           <button

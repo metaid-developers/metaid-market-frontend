@@ -1,4 +1,8 @@
-import type { OrderbookPairSummary } from "@/services/orderbookApi";
+import type {
+  OrderbookKlineBar,
+  OrderbookPairSummary,
+  OrderbookTradeRecord,
+} from "@/services/orderbookApi";
 import { MAINNET_PIN_FEE_ADDRESS, TESTNET_PIN_FEE_ADDRESS } from "@/config";
 import { formatRawAmount, getMvcExplorerTxUrl, getTokenAccentColor, parseAmountToRaw, pow10BigInt, shortHash } from "@/pages/swap/utils";
 
@@ -285,4 +289,158 @@ export function formatSignedPct(pctStr: string | undefined): {
     text: `${n > 0 ? "+" : ""}${n.toFixed(2)}%`,
     direction: n > 0 ? "up" : "down",
   };
+}
+
+export function klineIntervalToMs(interval: string): number {
+  switch ((interval || "").trim().toLowerCase()) {
+    case "1m":
+      return 60_000;
+    case "5m":
+      return 5 * 60_000;
+    case "15m":
+      return 15 * 60_000;
+    case "1h":
+      return 60 * 60_000;
+    case "4h":
+      return 4 * 60 * 60_000;
+    case "1d":
+      return 24 * 60 * 60_000;
+    default:
+      return 15 * 60_000;
+  }
+}
+
+/**
+ * Incrementally merge a live WebSocket trade into the current K-line candle array,
+ * using the exact same bucket alignment (`floor(tradeTime / stepMs) * stepMs`) as the Go backend.
+ */
+export function mergeTradeIntoKlines(
+  prev: OrderbookKlineBar[],
+  trade: OrderbookTradeRecord,
+  interval: string,
+  maxBars = 120
+): OrderbookKlineBar[] {
+  if (!trade || !trade.price) return prev;
+  const pxNum = Number(trade.price);
+  if (!Number.isFinite(pxNum) || pxNum <= 0) return prev;
+  const stepMs = klineIntervalToMs(interval);
+  const rawTs = Number(trade.tradeTime || Date.now());
+  const tsMs = rawTs > 1e12 ? rawTs : rawTs * 1000;
+  const bucketTs = Math.floor(tsMs / stepMs) * stepMs;
+  const volToken = Number(trade.fillToken || 0);
+  const volSats = Number(trade.satsAmount || 0);
+
+  const next = [...prev];
+  const idx = next.findIndex((b) => b.time === bucketTs);
+  if (idx >= 0) {
+    const cur = next[idx];
+    const curHigh = Number(cur.high);
+    const curLow = Number(cur.low);
+    next[idx] = {
+      ...cur,
+      high: Number.isFinite(curHigh) && curHigh >= pxNum ? cur.high : trade.price,
+      low: Number.isFinite(curLow) && curLow <= pxNum ? cur.low : trade.price,
+      close: trade.price,
+      volumeToken: (cur.volumeToken || 0) + volToken,
+      volumeSats: (cur.volumeSats || 0) + volSats,
+      tradeCount: (cur.tradeCount || 0) + 1,
+    };
+  } else {
+    next.push({
+      time: bucketTs,
+      open: trade.price,
+      high: trade.price,
+      low: trade.price,
+      close: trade.price,
+      volumeToken: volToken,
+      volumeSats: volSats,
+      tradeCount: 1,
+    });
+    next.sort((a, b) => a.time - b.time);
+  }
+  if (next.length > maxBars) {
+    return next.slice(next.length - maxBars);
+  }
+  return next;
+}
+
+export interface FormattedOrderbookError {
+  summary: string;
+  detail?: string;
+}
+
+/**
+ * Translate low-level MVC RPC / sidecar errors into clear, actionable guidance while
+ * preserving the original error string for troubleshooting.
+ */
+export function formatOrderbookError(rawMsg: string): FormattedOrderbookError {
+  const raw = (rawMsg || "").trim();
+  if (!raw) {
+    return { summary: "Orderbook execution failed. Please try again." };
+  }
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes("txn-mempool-conflict") ||
+    lower.includes("bad-txns-inputs-missingorspent") ||
+    lower.includes("missing inputs")
+  ) {
+    return {
+      summary:
+        "交易输入在内存池中发生冲突（可能是操作过快、上一笔交易的找零 UTXO 尚未同步，或目标挂单刚被其他用户抢先成交）。盘口与余额已自动刷新，请等待 2–3 秒后重试。",
+      detail: raw,
+    };
+  }
+
+  if (
+    lower.includes("token utxos fragmented") ||
+    lower.includes("insufficient token balance (in <=3 utxos)")
+  ) {
+    return {
+      summary:
+        "Token 余额分散在过多小额 UTXO 中（单笔合约交易最多合并 3 个 Token UTXO）。请在 Metalet 钱包整理/合并 Token UTXO 或调小下单数量后重试。",
+      detail: raw,
+    };
+  }
+
+  if (lower.includes("insufficient token balance")) {
+    return {
+      summary: "钱包内该 Token 可用余额不足，请检查余额并等待上一笔交易同步后重试。",
+      detail: raw,
+    };
+  }
+
+  if (
+    lower.includes("insufficient mvc") ||
+    lower.includes("insufficient space") ||
+    lower.includes("not enough satoshis")
+  ) {
+    return {
+      summary: "钱包内 SPACE 余额不足以支付订单金额与链上手续费，请补充 SPACE 后重试。",
+      detail: raw,
+    };
+  }
+
+  if (lower.includes("soft-lock") || lower.includes("locked by another")) {
+    return {
+      summary: "目标挂单正被其他用户撮合锁定中，盘口已自动刷新，请稍后重试。",
+      detail: raw,
+    };
+  }
+
+  if (lower.includes("insufficient priority")) {
+    return {
+      summary: "链上手续费率低于节点内存池门槛，请稍后重试。",
+      detail: raw,
+    };
+  }
+
+  if (lower.includes("user reject") || lower.includes("cancelled") || lower.includes("canceled")) {
+    return {
+      summary: "已取消钱包签名。",
+      detail: raw,
+    };
+  }
+
+  return { summary: raw };
 }
