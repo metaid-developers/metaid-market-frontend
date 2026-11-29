@@ -14,6 +14,11 @@ export interface NftCurrency {
   sortOrder?: number;
 }
 
+export interface NftConfig {
+  feeBps: number;
+  feeMinUnits: string;
+}
+
 export interface NftCollection {
   id?: number;
   codeHash: string;
@@ -284,6 +289,10 @@ export async function fetchNftActivity(
     api(network, "/activity"),
     { params: { genesis, size } },
   );
+}
+
+export async function fetchNftConfig(network: API.Network) {
+  return nftRequest<NftConfig>(api(network, "/config"));
 }
 
 export async function fetchNftCurrencies(network: API.Network) {

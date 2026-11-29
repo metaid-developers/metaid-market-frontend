@@ -37,15 +37,30 @@ export function displayToRaw(input: string, decimals: number): string | null {
   return raw.toFixed(0);
 }
 
+export function feeMinRaw(feeMinUnits: string, decimals: number): string {
+  const raw = new BigNumber(feeMinUnits || "0").shiftedBy(decimals);
+  if (!raw.isFinite() || raw.lte(0)) return "1";
+  return BigNumber.maximum(raw.integerValue(BigNumber.ROUND_CEIL), 1).toFixed(
+    0,
+  );
+}
+
 export function buyerTotalRaw(
   priceRaw: string,
-  currency: Partial<NftCurrency>,
+  feeBps: number,
+  feeMinUnits: string,
+  decimals: number,
 ): { fee: string; total: string } {
   const price = new BigNumber(priceRaw || "0");
-  let fee = price.times(400).div(10000).integerValue(BigNumber.ROUND_CEIL);
-  if ((currency.kind === "space" || currency.key === "SPACE") && fee.lt(546))
-    fee = new BigNumber(546);
+  let fee = price.times(feeBps).div(10000).integerValue(BigNumber.ROUND_CEIL);
+  const min = new BigNumber(feeMinRaw(feeMinUnits, decimals));
+  if (fee.lt(min)) fee = min;
   return { fee: fee.toFixed(0), total: price.plus(fee).toFixed(0) };
+}
+
+export function feeRateText(feeBps?: number): string {
+  if (!feeBps) return "—";
+  return `${new BigNumber(feeBps).div(100).toFormat()}%`;
 }
 
 export function shortAddr(v?: string, head = 6, tail = 4): string {
@@ -59,21 +74,16 @@ export function mvcTxUrl(txid?: string): string {
   return txid ? `https://www.mvcscan.com/tx/${txid}` : "#";
 }
 
-export async function getMvcAddress(prompt = true): Promise<string> {
+// Reads the already-authorized MVC address only. Never call wallet.connect()
+// here: browsing must not open a Metalet popup; login belongs to the app shell.
+export async function getMvcAddress(): Promise<string> {
   const wallet = (window as any).metaidwallet;
   if (!wallet || typeof wallet.getAddress !== "function") {
-    if (prompt)
-      window.open(
-        "https://chromewebstore.google.com/detail/metalet/lbjapbcmmceacocpimbpbidpgmlmoaao",
-        "_blank",
-      );
-    throw new Error("Please install and connect Metalet wallet first.");
+    throw new Error("Please install Metalet wallet first.");
   }
-  if (typeof wallet.connect === "function")
-    await wallet.connect().catch(() => undefined);
   const res = await wallet.getAddress();
   const addr = typeof res === "string" ? res : res?.address || "";
-  if (!addr) throw new Error("Please connect Metalet wallet first.");
+  if (!addr) throw new Error("Please log in first.");
   return addr;
 }
 

@@ -5,11 +5,13 @@ import Trans from "@/components/Trans";
 import {
   fetchNftActivity,
   fetchNftCollection,
+  fetchNftConfig,
   fetchNftCurrencies,
   fetchNftItem,
   fetchNftListings,
   fetchNftWallet,
   NftCollection,
+  NftConfig,
   NftCurrency,
   NftDeposit,
   NftListing,
@@ -27,6 +29,7 @@ import {
   buyerTotalRaw,
   currencyIcon,
   displayToRaw,
+  feeRateText,
   friendlyNftError,
   getMvcAddress,
   normalizeAllowed,
@@ -52,9 +55,13 @@ function statCell(k: React.ReactNode, v: React.ReactNode, key?: string) {
 
 export default function NftAlbumPage() {
   const { genesis = "" } = useParams<{ genesis: string }>();
-  const { network } = useModel("wallet");
+  const { network, connected, connect } = useModel("wallet");
   const [collection, setCollection] = useState<NftCollection | null>(null);
   const [currencies, setCurrencies] = useState<NftCurrency[]>([]);
+  const [feeConfig, setFeeConfig] = useState<NftConfig>({
+    feeBps: 0,
+    feeMinUnits: "0",
+  });
   const [listings, setListings] = useState<NftListing[]>([]);
   const [total, setTotal] = useState(0);
   const [trades, setTrades] = useState<NftTrade[]>([]);
@@ -76,12 +83,14 @@ export default function NftAlbumPage() {
   const [loading, setLoading] = useState(false);
 
   const loadCollection = useCallback(async () => {
-    const [c, cur] = await Promise.all([
+    const [c, cur, cfg] = await Promise.all([
       fetchNftCollection(network, genesis),
       fetchNftCurrencies(network),
+      fetchNftConfig(network),
     ]);
     setCollection(c);
     setCurrencies(cur || []);
+    setFeeConfig(cfg);
   }, [network, genesis]);
 
   const loadListings = useCallback(
@@ -124,17 +133,20 @@ export default function NftAlbumPage() {
       });
       const meta: Record<string, any> = {};
       await Promise.all(
-        (w.owned || []).slice(0, 80).map(async (o) => {
-          try {
-            meta[String(o.tokenIndex)] = await fetchNftItem(
-              network,
-              genesis,
-              o.tokenIndex,
-            );
-          } catch {
-            /* optional */
-          }
-        }),
+        (w.owned || [])
+          .slice(0, 80)
+          .filter((o) => !o.imageUrl || !o.name)
+          .map(async (o) => {
+            try {
+              meta[String(o.tokenIndex)] = await fetchNftItem(
+                network,
+                genesis,
+                o.tokenIndex,
+              );
+            } catch {
+              /* optional */
+            }
+          }),
       );
       setOwnedMeta(meta);
     },
@@ -151,10 +163,21 @@ export default function NftAlbumPage() {
     loadTrades().catch(() => undefined);
   }, [loadTrades]);
   useEffect(() => {
-    getMvcAddress(false)
-      .then(setAddress)
+    if (!connected) {
+      setAddress("");
+      setWallet({ owned: [], listings: [], deposits: [] });
+      return;
+    }
+    let cancelled = false;
+    getMvcAddress()
+      .then((a) => {
+        if (!cancelled) setAddress(a);
+      })
       .catch(() => undefined);
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [connected]);
   useEffect(() => {
     if (address) loadWallet(address).catch(() => undefined);
   }, [address, loadWallet]);
@@ -187,12 +210,35 @@ export default function NftAlbumPage() {
     0,
   );
 
-  const refreshAll = useCallback(() => {
-    void loadCollection().catch(() => undefined);
-    void loadListings(true).catch(() => undefined);
-    void loadTrades().catch(() => undefined);
-    if (address) void loadWallet(address).catch(() => undefined);
+  const refreshAll = useCallback(async () => {
+    const jobs = [
+      loadCollection().catch(() => undefined),
+      loadListings(true).catch(() => undefined),
+      loadTrades().catch(() => undefined),
+    ];
+    if (address) jobs.push(loadWallet(address).catch(() => undefined));
+    await Promise.all(jobs);
   }, [loadCollection, loadListings, loadTrades, loadWallet, address]);
+
+  const pollForListing = useCallback(
+    async (outpoint?: string) => {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => window.setTimeout(r, i === 0 ? 1000 : 2000));
+        await refreshAll();
+        if (!outpoint) continue;
+        try {
+          const res = await fetchNftListings(network, { genesis, size: 200 });
+          if ((res.items || []).some((l) => l.outpoint === outpoint)) {
+            await refreshAll();
+            return;
+          }
+        } catch {
+          /* keep polling */
+        }
+      }
+    },
+    [refreshAll, fetchNftListings, network, genesis],
+  );
 
   const execute = useCallback(
     async (
@@ -221,7 +267,14 @@ export default function NftAlbumPage() {
             txids: fin.txids || [],
           }));
         }
-        window.setTimeout(refreshAll, 1500);
+        if (fin.status === "completed" && action === "list") {
+          setTab("sale");
+          setCurrency("all");
+          const finalTxid = fin.txids?.[fin.txids.length - 1];
+          void pollForListing(finalTxid ? `${finalTxid}:0` : undefined);
+        } else {
+          window.setTimeout(() => void refreshAll(), 1500);
+        }
         return fin;
       } catch (e: any) {
         setSign((prev) => ({
@@ -234,11 +287,12 @@ export default function NftAlbumPage() {
         setLoading(false);
       }
     },
-    [network, refreshAll],
+    [network, refreshAll, pollForListing],
   );
 
   const ensureAddr = async () => {
-    const a = await getMvcAddress(true);
+    if (!connected) await connect();
+    const a = await getMvcAddress();
     setAddress(a);
     return a;
   };
@@ -308,8 +362,12 @@ export default function NftAlbumPage() {
     setListFor(target);
   };
 
-  const listModalSubmit = async (cur: NftCurrency, priceInput: string) => {
-    if (!collection || !listFor) return;
+  const listModalSubmit = async (
+    cur: NftCurrency,
+    priceInput: string,
+    item: NftOwnedItem,
+  ) => {
+    if (!collection) return;
     const raw = displayToRaw(priceInput, cur.decimals);
     if (!raw) {
       message.warning("Invalid price");
@@ -320,7 +378,7 @@ export default function NftAlbumPage() {
       sellerAddress: address,
       codeHash: collection.codeHash,
       genesis: collection.genesis,
-      tokenIndex: Number(listFor.tokenIndex),
+      tokenIndex: Number(item.tokenIndex),
       price: raw,
     };
     if (body.kind === "ft") {
@@ -571,14 +629,14 @@ export default function NftAlbumPage() {
                       >
                         <div className="nimg">
                           <NftImage
-                            src={meta.imageUrl}
-                            alt={meta.name || `#${o.tokenIndex}`}
+                            src={o.imageUrl || meta.imageUrl}
+                            alt={o.name || meta.name || `#${o.tokenIndex}`}
                           />
                         </div>
                         <div className="nbody">
                           <div className="nid">#{o.tokenIndex}</div>
                           <div className="nname">
-                            {meta.name || collection.name}
+                            {o.name || meta.name || collection.name}
                           </div>
                           {active ? (
                             <>
@@ -782,7 +840,7 @@ export default function NftAlbumPage() {
               </div>
               <div className="drow">
                 <span className="k">
-                  <Trans>4% 平台费</Trans>
+                  {feeRateText(feeConfig.feeBps)} <Trans>平台费</Trans>
                 </span>
                 <span className="v">
                   <PriceTag
@@ -825,9 +883,13 @@ export default function NftAlbumPage() {
       {listFor && (
         <ListModal
           collection={collection}
-          item={listFor}
-          meta={ownedMeta[String(listFor.tokenIndex)] || {}}
+          items={visibleOwned.filter(
+            (o) => !myListingTokens.has(String(o.tokenIndex)),
+          )}
+          initialItem={listFor}
+          metaByToken={ownedMeta}
           currencies={allowed}
+          feeConfig={feeConfig}
           onCancel={() => setListFor(null)}
           onSubmit={listModalSubmit}
         />
@@ -842,47 +904,108 @@ export default function NftAlbumPage() {
 
 function ListModal({
   collection,
-  item,
-  meta,
+  items,
+  initialItem,
+  metaByToken,
   currencies,
+  feeConfig,
   onCancel,
   onSubmit,
 }: {
   collection: NftCollection;
-  item: NftOwnedItem;
-  meta: any;
+  items: NftOwnedItem[];
+  initialItem: NftOwnedItem;
+  metaByToken: Record<string, any>;
   currencies: NftCurrency[];
+  feeConfig: NftConfig;
   onCancel: () => void;
-  onSubmit: (c: NftCurrency, price: string) => void;
+  onSubmit: (c: NftCurrency, price: string, item: NftOwnedItem) => void;
 }) {
   const [curKey, setCurKey] = useState(currencies[0]?.key || "SPACE");
   const [price, setPrice] = useState("");
+  const [tokenQuery, setTokenQuery] = useState("");
+  const [selectedToken, setSelectedToken] = useState(
+    String(initialItem.tokenIndex),
+  );
   const cur = currencies.find((c) => c.key === curKey) || currencies[0];
+  const selected =
+    items.find((o) => String(o.tokenIndex) === selectedToken) ||
+    items.find(
+      (o) => String(o.tokenIndex) === String(initialItem.tokenIndex),
+    ) ||
+    items[0];
+  const meta = selected ? metaByToken[String(selected.tokenIndex)] || {} : {};
+  const imageUrl = selected?.imageUrl || meta.imageUrl;
+  const name = selected?.name || meta.name || collection.name;
   const raw = displayToRaw(price, cur?.decimals ?? 8);
-  const bd = raw ? buyerTotalRaw(raw, cur || {}) : null;
+  const bd =
+    raw && cur && feeConfig.feeBps
+      ? buyerTotalRaw(
+          raw,
+          feeConfig.feeBps,
+          feeConfig.feeMinUnits,
+          cur.decimals,
+        )
+      : null;
+  const pickerItems = items.filter((o) =>
+    String(o.tokenIndex).includes(tokenQuery.trim()),
+  );
   return (
     <Modal
       open
       footer={null}
       onCancel={onCancel}
       className="nft-modal"
-      width={560}
+      width={640}
       centered
       getContainer={false}
     >
       <h3>
         <Trans>挂单出售</Trans>
       </h3>
-      <div className="msub">
-        {collection.name} · #{item.tokenIndex}
+      <div className="msub">{collection.name}</div>
+      <div className="mlabel">
+        <Trans>选择 NFT</Trans>
       </div>
-      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-        <NftImage src={meta.imageUrl} alt="" className="mini-preview" />
-        <div>
-          <div className="nid">#{item.tokenIndex}</div>
-          <div className="nname">{meta.name || collection.name}</div>
+      <input
+        className="search picker-search"
+        placeholder="#编号"
+        value={tokenQuery}
+        onChange={(e) => setTokenQuery(e.target.value)}
+      />
+      <div className="picker-grid">
+        {pickerItems.map((o) => {
+          const m = metaByToken[String(o.tokenIndex)] || {};
+          const img = o.imageUrl || m.imageUrl;
+          const on =
+            selected && String(selected.tokenIndex) === String(o.tokenIndex);
+          return (
+            <button
+              type="button"
+              key={`${o.txid}:${o.vout}:${o.tokenIndex}`}
+              className={`picker-item ${on ? "on" : ""}`}
+              onClick={() => setSelectedToken(String(o.tokenIndex))}
+            >
+              <NftImage src={img} alt={o.name || `#${o.tokenIndex}`} />
+              <span>#{o.tokenIndex}</span>
+            </button>
+          );
+        })}
+        {!pickerItems.length && (
+          <div className="empty picker-empty">
+            <Trans>暂无持有 NFT</Trans>
+          </div>
+        )}
+      </div>
+      {selected && (
+        <div className="picker-summary">
+          <NftImage src={imageUrl} alt="" className="mini-preview" />
+          <div>
+            <div className="nid">#{selected.tokenIndex}</div>
+            <div className="nname">{name}</div>
+          </div>
         </div>
-      </div>
+      )}
       <div className="mlabel">
         <Trans>币种</Trans>
       </div>
@@ -914,7 +1037,16 @@ function ListModal({
         <div className="bd">
           <div className="drow">
             <span className="k">
-              <Trans>买家支付</Trans> = <Trans>价格</Trans> × 1.04
+              {feeRateText(feeConfig.feeBps)} <Trans>平台费</Trans>（
+              <Trans>最低</Trans> {feeConfig.feeMinUnits} {cur.symbol}）
+            </span>
+            <span className="v">
+              {rawToDisplay(bd.fee, cur.decimals)} {cur.symbol}
+            </span>
+          </div>
+          <div className="drow">
+            <span className="k">
+              <Trans>买家支付</Trans>
             </span>
             <span className="v">
               {rawToDisplay(bd.total, cur.decimals)} {cur.symbol}
@@ -931,12 +1063,14 @@ function ListModal({
         </div>
       )}
       <div className="mnote">
-        <Trans>买家支付 = 价格 × 1.04，你收到 价格</Trans>
+        {feeRateText(feeConfig.feeBps)} <Trans>平台费</Trans>（
+        <Trans>最低</Trans> {feeConfig.feeMinUnits} {cur?.symbol}），
+        <Trans>你收到标价</Trans>
       </div>
       <button
         className="btn-lime mcta"
-        disabled={!raw}
-        onClick={() => onSubmit(cur, price)}
+        disabled={!raw || !selected}
+        onClick={() => selected && onSubmit(cur, price, selected)}
       >
         <Trans>签名挂单</Trans>
       </button>
