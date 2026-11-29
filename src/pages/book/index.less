@@ -1067,6 +1067,17 @@
   font-size: 11.5px;
 }
 
+.bookInlineMatch {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(212, 246, 107, 0.1);
+  border: 1px solid rgba(212, 246, 107, 0.34);
+  color: var(--book-lime);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
 /* Sign Modal Styles */
 .bookSignModal {
   .ant-modal-content {
@@ -1256,6 +1267,140 @@
   color: #000;
   font-size: 13.5px;
   font-weight: 800;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+/* Escrow Recovery / One-Click OP_REFUND */
+.bookRefundTabBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: rgba(245, 165, 36, 0.22);
+  border: 1px solid rgba(245, 165, 36, 0.55);
+  color: #f8be56;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.bookRefundBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 165, 36, 0.1);
+  border: 1px solid rgba(245, 165, 36, 0.38);
+}
+
+.bookRefundBannerText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #f8d284;
+  line-height: 1.4;
+
+  b {
+    color: #ffe09e;
+    font-weight: 700;
+  }
+
+  span {
+    font-size: 11px;
+    color: rgba(245, 246, 241, 0.65);
+  }
+}
+
+.bookRefundActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bookRefundBtn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 165, 36, 0.6);
+  background: rgba(245, 165, 36, 0.18);
+  color: #ffd57e;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: rgba(245, 165, 36, 0.3);
+    border-color: #f8be56;
+    color: #fff3d1;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.bookRefundAllBtn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: none;
+  background: #f5a524;
+  color: #14120c;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #ffbc47;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.bookRefundToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: rgba(245, 246, 241, 0.65);
+}
+
+.bookScanBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(245, 246, 241, 0.8);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: rgba(212, 246, 107, 0.45);
+    color: #d4f66b;
+  }
 
   &:disabled {
     opacity: 0.45;

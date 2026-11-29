@@ -10,12 +10,14 @@ import { history, useModel, useParams } from "umi";
 import mvcIcon from "@/assets/mvc.png";
 import Trans from "@/components/Trans";
 import {
+  DEFAULT_ORDERBOOK_PRECISION,
   MetaletTokenBalanceItem,
   OrderbookDepthSnapshot,
   OrderbookKlineBar,
   OrderbookLiveOrder,
   OrderbookPairSummary,
   OrderbookPrepareResult,
+  OrderbookRefundableFiller,
   OrderbookRoutePlan,
   OrderbookSignRequestItem,
   OrderbookTradeRecord,
@@ -26,10 +28,12 @@ import {
   fetchOrderbookKlines,
   fetchOrderbookOrders,
   fetchOrderbookPairs,
+  fetchOrderbookRefundableFillers,
   fetchOrderbookTrades,
   getOrderbookWsUrl,
   prepareOrderbookCancel,
   prepareOrderbookPlace,
+  prepareOrderbookRefund,
   prepareOrderbookTake,
   quoteOrderbookTake,
   signOrderbookInputWithMetalet,
@@ -48,6 +52,7 @@ import {
   formatHumanPriceFromRaw,
   formatHumanPriceNumber,
   formatRawAmount,
+  formatRawToInputString,
   formatSignedPct,
   formatSpreadPct,
   getMvcExplorerTxUrl,
@@ -64,11 +69,12 @@ import "./index.less";
 
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 const PRECISION_OPTIONS = [
-  { label: "Raw (0)", value: 0 },
-  { label: "1e-2", value: 2 },
-  { label: "1e-4", value: 4 },
-  { label: "1e-6", value: 6 },
+  { label: "Exact", value: DEFAULT_ORDERBOOK_PRECISION },
   { label: "1e-8", value: 8 },
+  { label: "1e-6", value: 6 },
+  { label: "1e-4", value: 4 },
+  { label: "1e-2", value: 2 },
+  { label: "1", value: 0 },
 ];
 
 const INITIAL_MODAL: BookSignModalState = {
@@ -144,14 +150,16 @@ export default function BookPage() {
   );
 
   // Live Orderbook / Trades / Klines / User Orders
-  const [precision, setPrecision] = useState<number>(0);
+  const [precision, setPrecision] = useState<number>(DEFAULT_ORDERBOOK_PRECISION);
   const [depth, setDepth] = useState<OrderbookDepthSnapshot | null>(null);
   const [trades, setTrades] = useState<OrderbookTradeRecord[]>([]);
   const [klines, setKlines] = useState<OrderbookKlineBar[]>([]);
   const [chartTab, setChartTab] = useState<"kline" | "depth">("kline");
   const [timeframe, setTimeframe] = useState<string>("15m");
-  const [ordersTab, setOrdersTab] = useState<"open" | "filled">("open");
+  const [ordersTab, setOrdersTab] = useState<"open" | "filled" | "refund">("open");
   const [userOrders, setUserOrders] = useState<OrderbookLiveOrder[]>([]);
+  const [refundableFillers, setRefundableFillers] = useState<OrderbookRefundableFiller[]>([]);
+  const [loadingRefunds, setLoadingRefunds] = useState<boolean>(false);
   const [wsConnected, setWsConnected] = useState<boolean>(false);
 
   // Metalet MVC Wallet State
@@ -169,10 +177,13 @@ export default function BookPage() {
   const [minFillInput, setMinFillInput] = useState<string>("");
   const [activePct, setActivePct] = useState<number | null>(null);
 
-  // Market Smart Order Router Quote
+  // Market Smart Order Router Quote & Limit Crossing Quote
   const [routePlan, setRoutePlan] = useState<OrderbookRoutePlan | null>(null);
   const [quoteLoading, setQuoteLoading] = useState<boolean>(false);
   const [quoteError, setQuoteError] = useState<string>("");
+  const [limitCrossPlan, setLimitCrossPlan] = useState<OrderbookRoutePlan | null>(null);
+  const [limitCrossLoading, setLimitCrossLoading] = useState<boolean>(false);
+  const [limitCrossNote, setLimitCrossNote] = useState<string>("");
 
   // 2-Step Signing Modal State
   const [signModal, setSignModal] = useState<BookSignModalState>(INITIAL_MODAL);
@@ -358,6 +369,22 @@ export default function BookPage() {
     }
   }, [network, mvcAddress]);
 
+  const loadRefundableFillers = useCallback(async () => {
+    if (!mvcAddress) {
+      setRefundableFillers([]);
+      return;
+    }
+    setLoadingRefunds(true);
+    try {
+      const list = await fetchOrderbookRefundableFillers(network, mvcAddress, 80);
+      setRefundableFillers(list);
+    } catch {
+      // keep previous list on transient error
+    } finally {
+      setLoadingRefunds(false);
+    }
+  }, [network, mvcAddress]);
+
   useEffect(() => {
     void loadPairData();
   }, [loadPairData]);
@@ -366,11 +393,15 @@ export default function BookPage() {
     void loadUserOrders();
   }, [loadUserOrders]);
 
+  useEffect(() => {
+    void loadRefundableFillers();
+  }, [loadRefundableFillers]);
+
   // Pre-fill price when switching pair if empty
   useEffect(() => {
     if (!activePair) return;
     const refRaw = activePair.lastPrice || activePair.bestBid || activePair.bestAsk;
-    const human = rawPriceToHumanNumber(refRaw, tokenDecimals);
+    const human = rawPriceToHumanNumber(refRaw, tokenDecimals, quoteDecimals);
     if (human > 0) {
       setPriceInput(formatHumanPriceNumber(human));
     } else {
@@ -378,7 +409,9 @@ export default function BookPage() {
     }
     setRoutePlan(null);
     setQuoteError("");
-  }, [activePairKey, tokenDecimals]);
+    setLimitCrossPlan(null);
+    setLimitCrossNote("");
+  }, [activePairKey, tokenDecimals, quoteDecimals]);
 
   // Live RFC 6455 WebSocket subscription + reconnect
   useEffect(() => {
@@ -415,8 +448,15 @@ export default function BookPage() {
         ws.onmessage = (evt) => {
           try {
             const msg = JSON.parse(evt.data) as OrderbookWSMessage;
-            if (msg.channel === "depth" && msg.data && precision === 0) {
-              setDepth(msg.data as OrderbookDepthSnapshot);
+            if (msg.channel === "depth" && msg.data) {
+              const snap = msg.data as OrderbookDepthSnapshot;
+              if (snap.precision === precision) {
+                setDepth(snap);
+              } else {
+                void fetchOrderbookDepth(network, activePairKey, precision, 24)
+                  .then(setDepth)
+                  .catch(() => undefined);
+              }
             } else if (msg.channel === "depth") {
               void fetchOrderbookDepth(network, activePairKey, precision, 24)
                 .then(setDepth)
@@ -478,6 +518,18 @@ export default function BookPage() {
       setQuoteError("");
       return;
     }
+    const hasCounterLiquidity =
+      side === "buy"
+        ? (depth?.asks?.length || 0) > 0 || (activePair.askCount || 0) > 0
+        : (depth?.bids?.length || 0) > 0 || (activePair.bidCount || 0) > 0;
+    if (!hasCounterLiquidity) {
+      setRoutePlan(null);
+      setQuoteLoading(false);
+      setQuoteError(
+        `No open ${side === "buy" ? "Ask" : "Bid"} orders on ${tokenSymbol} / ${quoteSymbol} yet. Switch to Limit to post a resting order.`
+      );
+      return;
+    }
     const targetRaw = parseAmountToRaw(amountInput, tokenDecimals);
     if (targetRaw <= BigInt(0) || targetRaw > BigInt(Number.MAX_SAFE_INTEGER)) {
       setRoutePlan(null);
@@ -499,14 +551,119 @@ export default function BookPage() {
         setRoutePlan(plan);
       } catch (err: any) {
         setRoutePlan(null);
-        setQuoteError(err?.message || "Insufficient liquidity for requested amount");
+        const msg = err?.message || "Insufficient liquidity for requested amount";
+        if (/no available (buy|sell) liquidity/i.test(msg)) {
+          setQuoteError(
+            `No open ${side === "buy" ? "Ask" : "Bid"} orders on ${tokenSymbol} / ${quoteSymbol} yet. Switch to Limit to post a resting order.`
+          );
+        } else {
+          setQuoteError(msg);
+        }
       } finally {
         setQuoteLoading(false);
       }
     }, 260);
 
     return () => window.clearTimeout(timer);
-  }, [orderType, activePair, amountInput, tokenDecimals, side, network]);
+  }, [orderType, activePair, depth, amountInput, tokenDecimals, tokenSymbol, quoteSymbol, side, network]);
+
+  // Debounced Limit Crossing Quote (detects when Limit Buy >= Best Ask or Limit Sell <= Best Bid)
+  useEffect(() => {
+    if (orderType !== "limit" || !activePair) {
+      setLimitCrossPlan(null);
+      setLimitCrossLoading(false);
+      setLimitCrossNote("");
+      return;
+    }
+    const frac = humanPriceToContractFraction(priceInput, tokenDecimals, quoteDecimals);
+    const targetRaw = parseAmountToRaw(amountInput, tokenDecimals);
+    if (
+      !frac ||
+      targetRaw <= BigInt(0) ||
+      targetRaw > BigInt(Number.MAX_SAFE_INTEGER) ||
+      BigInt(frac.priceNum) > BigInt(Number.MAX_SAFE_INTEGER) ||
+      BigInt(frac.priceDen) > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+      setLimitCrossPlan(null);
+      setLimitCrossLoading(false);
+      setLimitCrossNote("");
+      return;
+    }
+
+    const limitRawPx = Number(frac.priceNum) / Number(frac.priceDen);
+    const counterBestRaw =
+      side === "buy"
+        ? Number(depth?.bestAsk || activePair.bestAsk || "0")
+        : Number(depth?.bestBid || activePair.bestBid || "0");
+    const hasCounterLiquidity =
+      side === "buy"
+        ? (depth?.asks?.length || 0) > 0 || (activePair.askCount || 0) > 0
+        : (depth?.bids?.length || 0) > 0 || (activePair.bidCount || 0) > 0;
+    const priceCrosses =
+      hasCounterLiquidity &&
+      counterBestRaw > 0 &&
+      (side === "buy"
+        ? limitRawPx >= counterBestRaw * (1 - 1e-12)
+        : limitRawPx <= counterBestRaw * (1 + 1e-12));
+
+    if (!priceCrosses) {
+      setLimitCrossPlan(null);
+      setLimitCrossLoading(false);
+      setLimitCrossNote("");
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setLimitCrossLoading(true);
+      try {
+        const plan = await quoteOrderbookTake(network, {
+          pairKey: activePair.pairKey,
+          tokenCodeHash: activePair.tokenCodeHash,
+          tokenID: activePair.tokenID,
+          side,
+          targetToken: Number(targetRaw),
+          ...(side === "buy"
+            ? { maxPriceNum: Number(frac.priceNum), maxPriceDen: Number(frac.priceDen) }
+            : { minPriceNum: Number(frac.priceNum), minPriceDen: Number(frac.priceDen) }),
+        });
+        if (!cancelled) {
+          setLimitCrossPlan(plan && plan.legs.length > 0 ? plan : null);
+          setLimitCrossNote("");
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setLimitCrossPlan(null);
+          const msg = String(err?.message || "");
+          if (/minfill|dust/i.test(msg)) {
+            setLimitCrossNote(
+              `Limit price crosses the book, but ${amountInput} ${tokenSymbol} cannot satisfy counterparty minFill/dust — will post as a resting order.`
+            );
+          } else {
+            setLimitCrossNote("");
+          }
+        }
+      } finally {
+        if (!cancelled) setLimitCrossLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    orderType,
+    activePair,
+    depth,
+    priceInput,
+    amountInput,
+    tokenDecimals,
+    quoteDecimals,
+    tokenSymbol,
+    side,
+    network,
+  ]);
 
   // Computed KPI values
   const kpiStats = useMemo(() => {
@@ -523,15 +680,25 @@ export default function BookPage() {
 
   // Effective estimated Quote total & fee
   const estimatedTotals = useMemo(() => {
+    const activeTakePlan = orderType === "market" ? routePlan : limitCrossPlan;
     if (orderType === "market") {
-      if (!routePlan) {
+      if (!activeTakePlan) {
         return { totalQuote: "0", feeQuote: "0", feeUnit: quoteSymbol };
       }
       const feeDec = isTokenPair && side === "sell" ? tokenDecimals : quoteDecimals;
       const feeUnit = isTokenPair && side === "sell" ? tokenSymbol : quoteSymbol;
       return {
-        totalQuote: formatRawAmount(String(routePlan.totalTakerSats), quoteDecimals, 6),
-        feeQuote: formatRawAmount(String(routePlan.totalFeeSats), feeDec, 6),
+        totalQuote: formatRawAmount(String(activeTakePlan.totalTakerSats), quoteDecimals, 6),
+        feeQuote: formatRawAmount(String(activeTakePlan.totalFeeSats), feeDec, 6),
+        feeUnit,
+      };
+    }
+    if (activeTakePlan && activeTakePlan.legs.length > 0 && activeTakePlan.unfilledToken === 0) {
+      const feeDec = isTokenPair && side === "sell" ? tokenDecimals : quoteDecimals;
+      const feeUnit = isTokenPair && side === "sell" ? tokenSymbol : quoteSymbol;
+      return {
+        totalQuote: formatRawAmount(String(activeTakePlan.totalTakerSats), quoteDecimals, 6),
+        feeQuote: formatRawAmount(String(activeTakePlan.totalFeeSats), feeDec, 6),
         feeUnit,
       };
     }
@@ -545,7 +712,7 @@ export default function BookPage() {
       feeQuote: "0",
       feeUnit: quoteSymbol,
     };
-  }, [orderType, routePlan, priceInput, amountInput, quoteDecimals, tokenDecimals, quoteSymbol, tokenSymbol, isTokenPair, side]);
+  }, [orderType, routePlan, limitCrossPlan, priceInput, amountInput, quoteDecimals, tokenDecimals, quoteSymbol, tokenSymbol, isTokenPair, side]);
 
   // Clean up Soft-Lock timer
   const stopLockTimer = useCallback(() => {
@@ -557,15 +724,15 @@ export default function BookPage() {
 
   useEffect(() => () => stopLockTimer(), [stopLockTimer]);
 
-  // Execute 2-Step Non-Custodial Metalet Flow (Place / Take / Cancel)
+  // Execute 2-Step Non-Custodial Metalet Flow (Place / Take / Cancel / Refund)
   const runMetaletOrderbookFlow = useCallback(
     async (opts: {
-      kind: "place" | "take" | "cancel";
+      kind: "place" | "take" | "cancel" | "refund";
       title: string;
       summary: string;
       hasSoftLock: boolean;
       prepareFn: () => Promise<OrderbookPrepareResult>;
-    }) => {
+    }): Promise<{ ok: boolean; draft?: OrderbookPrepareResult; txids: string[] }> => {
       stopLockTimer();
       setSignModal({
         open: true,
@@ -646,7 +813,9 @@ export default function BookPage() {
         void loadPairData();
         void loadUserOrders();
         void loadPairs();
+        void loadRefundableFillers();
         void refreshWalletBalances();
+        return { ok: true, draft, txids: finalTxids };
       } catch (err: any) {
         stopLockTimer();
         setSignModal((prev) => ({
@@ -654,12 +823,191 @@ export default function BookPage() {
           stage: "error",
           error: err?.message || "Orderbook execution failed",
         }));
+        // Always refresh book/orders/balances/escrows on failure so any evicted stale outpoints
+        // (e.g. txn-mempool-conflict) disappear and any stranded escrow becomes refundable immediately.
+        void loadPairData();
+        void loadUserOrders();
+        void loadPairs();
+        void loadRefundableFillers();
+        void refreshWalletBalances();
+        return { ok: false, txids: [] };
       }
     },
-    [network, stopLockTimer, loadPairData, loadUserOrders, loadPairs, refreshWalletBalances]
+    [
+      network,
+      stopLockTimer,
+      loadPairData,
+      loadUserOrders,
+      loadPairs,
+      loadRefundableFillers,
+      refreshWalletBalances,
+    ]
   );
 
-  // Submit Limit or Market Order
+  // Place a resting Limit order (OrderTokenV2 for FT/FT, OrderAskV2 / OrderBidV2 for FT/SPACE)
+  const placeRestingLimitOrder = async (
+    orderAmountRaw: bigint,
+    frac: { priceNum: string; priceDen: string },
+    matchedBeforeRaw: bigint = BigInt(0)
+  ) => {
+    if (!activePair) return;
+    const customMinRaw = minFillInput.trim()
+      ? parseAmountToRaw(minFillInput, tokenDecimals)
+      : BigInt(0);
+    const displayAmt = formatRawToInputString(orderAmountRaw, tokenDecimals) || amountInput;
+
+    if (isTokenPair) {
+      if (!activePair.quoteTokenCodeHash || !activePair.quoteTokenID) {
+        message.error("Quote token metadata is missing for this FT/FT pair.");
+        return;
+      }
+      const pNum = BigInt(frac.priceNum);
+      const pDen = BigInt(frac.priceDen);
+
+      if (side === "sell") {
+        // Canonical FT/FT Ask: lock Base FT (sellToken), require Quote FT (buyToken)
+        const defaultMin = orderAmountRaw / BigInt(100) || BigInt(1);
+        const minFillRaw =
+          customMinRaw > BigInt(0) && customMinRaw <= orderAmountRaw ? customMinRaw : defaultMin;
+        await runMetaletOrderbookFlow({
+          kind: "place",
+          title: `Place FT/FT Ask · OrderTokenV2`,
+          summary: `Lock ${displayAmt} ${tokenSymbol} at ${priceInput} ${quoteSymbol}/${tokenSymbol} (Maker 0% fee, Partial Fill enabled).`,
+          hasSoftLock: false,
+          prepareFn: () =>
+            prepareOrderbookPlace(network, {
+              side: "token",
+              makerAddress: mvcAddress,
+              sellTokenCodeHash: activePair.tokenCodeHash,
+              sellTokenID: activePair.tokenID,
+              buyTokenCodeHash: activePair.quoteTokenCodeHash,
+              buyTokenID: activePair.quoteTokenID,
+              sellAmount: orderAmountRaw.toString(),
+              priceNum: frac.priceNum,
+              priceDen: frac.priceDen,
+              minFillAmount: minFillRaw.toString(),
+            }),
+        });
+      } else {
+        // Canonical FT/FT Bid: lock Quote FT (sellToken), require Base FT (buyToken) at reciprocal priceDen/priceNum
+        const sellQuoteRaw = (orderAmountRaw * pNum + pDen - BigInt(1)) / pDen;
+        if (sellQuoteRaw <= BigInt(0)) {
+          if (matchedBeforeRaw > BigInt(0)) {
+            message.info("Matched available liquidity; tiny remainder was not posted.");
+          } else {
+            message.warning(`Order total in ${quoteSymbol} must be positive.`);
+          }
+          return;
+        }
+        const defaultMinQuote = sellQuoteRaw / BigInt(100) || BigInt(1);
+        const customMinQuote =
+          customMinRaw > BigInt(0)
+            ? (customMinRaw * pNum + pDen - BigInt(1)) / pDen
+            : defaultMinQuote;
+        const clampedMinQuote =
+          customMinQuote > sellQuoteRaw
+            ? sellQuoteRaw
+            : customMinQuote <= BigInt(0)
+              ? BigInt(1)
+              : customMinQuote;
+
+        await runMetaletOrderbookFlow({
+          kind: "place",
+          title: `Place FT/FT Bid · OrderTokenV2`,
+          summary: `Lock ${formatRawAmount(sellQuoteRaw, quoteDecimals, 6)} ${quoteSymbol} to buy ${displayAmt} ${tokenSymbol} at ${priceInput} ${quoteSymbol} (Maker 0% fee, Partial Fill enabled).`,
+          hasSoftLock: false,
+          prepareFn: () =>
+            prepareOrderbookPlace(network, {
+              side: "token",
+              makerAddress: mvcAddress,
+              sellTokenCodeHash: activePair.quoteTokenCodeHash,
+              sellTokenID: activePair.quoteTokenID,
+              buyTokenCodeHash: activePair.tokenCodeHash,
+              buyTokenID: activePair.tokenID,
+              sellAmount: sellQuoteRaw.toString(),
+              priceNum: frac.priceDen,
+              priceDen: frac.priceNum,
+              minFillAmount: clampedMinQuote.toString(),
+            }),
+        });
+      }
+      return;
+    }
+
+    if (side === "sell") {
+      const defaultMin = orderAmountRaw / BigInt(100) || BigInt(1);
+      const minFillRaw =
+        customMinRaw > BigInt(0) && customMinRaw <= orderAmountRaw ? customMinRaw : defaultMin;
+      await runMetaletOrderbookFlow({
+        kind: "place",
+        title: `Place Limit Ask · OrderAskV2`,
+        summary: `Lock ${displayAmt} ${tokenSymbol} at ${priceInput} SPACE/${tokenSymbol} (Maker 0% fee, Partial Fill enabled).`,
+        hasSoftLock: false,
+        prepareFn: () =>
+          prepareOrderbookPlace(network, {
+            side: "ask",
+            makerAddress: mvcAddress,
+            tokenCodeHash: activePair.tokenCodeHash,
+            tokenID: activePair.tokenID,
+            tokenAmount: orderAmountRaw.toString(),
+            priceNum: frac.priceNum,
+            priceDen: frac.priceDen,
+            minFillAmount: minFillRaw.toString(),
+          }),
+      });
+    } else {
+      // Bid locks SPACE sats = ceil(orderAmountRaw * priceNum / priceDen)
+      // OrderBidV2.minFillAmount is in BASE TOKEN raw units (not sats).
+      const pNum = BigInt(frac.priceNum);
+      const pDen = BigInt(frac.priceDen);
+      const spendSats = (orderAmountRaw * pNum + pDen - BigInt(1)) / pDen;
+      if (spendSats < BigInt(600)) {
+        if (matchedBeforeRaw > BigInt(0)) {
+          message.info("Matched available liquidity; tiny remainder (< 600 sats) was not posted.");
+        } else {
+          message.warning("Order total must be at least 600 sats to satisfy MVC dust rules.");
+        }
+        return;
+      }
+      const maxTokenForBid = (spendSats * pDen) / pNum;
+      const minTokenForDust = (BigInt(546) * pDen + pNum - BigInt(1)) / pNum;
+      const defaultMinToken = maxTokenForBid / BigInt(100) || BigInt(1);
+      const targetMinToken =
+        customMinRaw > BigInt(0)
+          ? customMinRaw
+          : defaultMinToken > minTokenForDust
+            ? defaultMinToken
+            : minTokenForDust;
+      const clampedMinToken =
+        targetMinToken > maxTokenForBid
+          ? maxTokenForBid > BigInt(0)
+            ? maxTokenForBid
+            : BigInt(1)
+          : targetMinToken <= BigInt(0)
+            ? BigInt(1)
+            : targetMinToken;
+
+      await runMetaletOrderbookFlow({
+        kind: "place",
+        title: `Place Limit Bid · OrderBidV2`,
+        summary: `Lock ${formatRawAmount(spendSats, SPACE_DECIMALS, 6)} SPACE to buy ${displayAmt} ${tokenSymbol} at ${priceInput} SPACE (Maker 0% fee, Partial Fill enabled).`,
+        hasSoftLock: false,
+        prepareFn: () =>
+          prepareOrderbookPlace(network, {
+            side: "bid",
+            makerAddress: mvcAddress,
+            tokenCodeHash: activePair.tokenCodeHash,
+            tokenID: activePair.tokenID,
+            spendSats: spendSats.toString(),
+            priceNum: frac.priceNum,
+            priceDen: frac.priceDen,
+            minFillAmount: clampedMinToken.toString(),
+          }),
+      });
+    }
+  };
+
+  // Submit Limit (with automatic Price-Time crossing!) or Market Order
   const handleSubmitOrder = async () => {
     if (!mvcAddress) {
       await connectMvcWallet();
@@ -681,163 +1029,159 @@ export default function BookPage() {
         message.error("Requested token raw amount exceeds safe range.");
         return;
       }
-      await runMetaletOrderbookFlow({
-        kind: "take",
-        title: `Market ${side === "buy" ? "Buy" : "Sell"} · Smart Order Router`,
-        summary: `${side === "buy" ? "Buy" : "Sell"} ${amountInput} ${tokenSymbol} via Smart Order Router (${routePlan?.legs.length || 1} UTXO leg(s), 25s Soft-Lock protected).`,
-        hasSoftLock: true,
-        prepareFn: () =>
-          prepareOrderbookTake(network, {
-            takerAddress: mvcAddress,
+      let remainingRaw = tokenAmountRaw;
+      let batchIdx = 0;
+      const maxBatches = 5;
+      while (remainingRaw > BigInt(0) && batchIdx < maxBatches) {
+        let freshPlan: OrderbookRoutePlan | null = null;
+        try {
+          freshPlan = await quoteOrderbookTake(network, {
             pairKey: activePair.pairKey,
             tokenCodeHash: activePair.tokenCodeHash,
             tokenID: activePair.tokenID,
             side,
-            targetToken: Number(tokenAmountRaw),
-          }),
-      });
+            targetToken: Number(remainingRaw),
+          });
+        } catch {
+          freshPlan = null;
+        }
+        if (!freshPlan || freshPlan.legs.length === 0 || freshPlan.filledToken <= 0) {
+          if (batchIdx === 0) {
+            message.warning(
+              `No fillable ${side === "buy" ? "Ask" : "Bid"} liquidity on ${tokenSymbol} / ${quoteSymbol}.`
+            );
+          }
+          break;
+        }
+        const batchTarget = Number(remainingRaw);
+        const batchQtyText = formatRawToInputString(freshPlan.filledToken, tokenDecimals);
+        const res = await runMetaletOrderbookFlow({
+          kind: "take",
+          title:
+            batchIdx === 0
+              ? `Market ${side === "buy" ? "Buy" : "Sell"} · Smart Order Router`
+              : `Market ${side === "buy" ? "Buy" : "Sell"} · Batch #${batchIdx + 1}`,
+          summary: `${side === "buy" ? "Buy" : "Sell"} ${batchQtyText} ${tokenSymbol} via Smart Order Router (${freshPlan.legs.length} UTXO leg(s), 25s Soft-Lock protected).`,
+          hasSoftLock: true,
+          prepareFn: () =>
+            prepareOrderbookTake(network, {
+              takerAddress: mvcAddress,
+              pairKey: activePair.pairKey,
+              tokenCodeHash: activePair.tokenCodeHash,
+              tokenID: activePair.tokenID,
+              side,
+              targetToken: batchTarget,
+            }),
+        });
+        if (!res.ok) return;
+        const filledRaw = BigInt(res.draft?.routePlan?.filledToken || freshPlan.filledToken);
+        if (filledRaw <= BigInt(0)) break;
+        remainingRaw = remainingRaw > filledRaw ? remainingRaw - filledRaw : BigInt(0);
+        batchIdx += 1;
+        if (remainingRaw > BigInt(0)) {
+          await new Promise((resolve) => window.setTimeout(resolve, 500));
+        }
+      }
       return;
     }
 
-    // Limit Order (OrderTokenV2 for FT/FT, or OrderAskV2 / OrderBidV2 for SPACE/FT)
+    // Limit Order: First auto-match any crossing opposite orders (price-time priority),
+    // then post only the unfilled remainder (if any) as a resting Limit order.
     const frac = humanPriceToContractFraction(priceInput, tokenDecimals, quoteDecimals);
     if (!frac) {
       message.warning("Please enter a valid limit price.");
       return;
     }
 
-    const customMinRaw = minFillInput.trim()
-      ? parseAmountToRaw(minFillInput, tokenDecimals)
-      : BigInt(0);
+    let remainingRaw = tokenAmountRaw;
+    let matchedTotalRaw = BigInt(0);
 
-    if (isTokenPair) {
-      if (!activePair.quoteTokenCodeHash || !activePair.quoteTokenID) {
-        message.error("Quote token metadata is missing for this FT/FT pair.");
-        return;
-      }
-      const pNum = BigInt(frac.priceNum);
-      const pDen = BigInt(frac.priceDen);
+    const canCheckCross =
+      remainingRaw <= BigInt(Number.MAX_SAFE_INTEGER) &&
+      BigInt(frac.priceNum) <= BigInt(Number.MAX_SAFE_INTEGER) &&
+      BigInt(frac.priceDen) <= BigInt(Number.MAX_SAFE_INTEGER);
 
-      if (side === "sell") {
-        // Canonical FT/FT Ask: lock Base FT (sellToken), require Quote FT (buyToken)
-        const defaultMin = tokenAmountRaw / BigInt(100) || BigInt(1);
-        const minFillRaw =
-          customMinRaw > BigInt(0) && customMinRaw <= tokenAmountRaw ? customMinRaw : defaultMin;
-        await runMetaletOrderbookFlow({
-          kind: "place",
-          title: `Place FT/FT Ask · OrderTokenV2`,
-          summary: `Lock ${amountInput} ${tokenSymbol} at ${priceInput} ${quoteSymbol}/${tokenSymbol} (Maker 0% fee, Partial Fill enabled).`,
-          hasSoftLock: false,
-          prepareFn: () =>
-            prepareOrderbookPlace(network, {
-              side: "token",
-              makerAddress: mvcAddress,
-              sellTokenCodeHash: activePair.tokenCodeHash,
-              sellTokenID: activePair.tokenID,
-              buyTokenCodeHash: activePair.quoteTokenCodeHash,
-              buyTokenID: activePair.quoteTokenID,
-              sellAmount: tokenAmountRaw.toString(),
-              priceNum: frac.priceNum,
-              priceDen: frac.priceDen,
-              minFillAmount: minFillRaw.toString(),
-            }),
-        });
-      } else {
-        // Canonical FT/FT Bid: lock Quote FT (sellToken), require Base FT (buyToken) at reciprocal priceDen/priceNum
-        const sellQuoteRaw = (tokenAmountRaw * pNum + pDen - BigInt(1)) / pDen;
-        if (sellQuoteRaw <= BigInt(0)) {
-          message.warning(`Order total in ${quoteSymbol} must be positive.`);
+    if (canCheckCross) {
+      const priceLimitPayload =
+        side === "buy"
+          ? { maxPriceNum: Number(frac.priceNum), maxPriceDen: Number(frac.priceDen) }
+          : { minPriceNum: Number(frac.priceNum), minPriceDen: Number(frac.priceDen) };
+
+      let batchIdx = 0;
+      const maxBatches = 5;
+      while (remainingRaw > BigInt(0) && batchIdx < maxBatches) {
+        let crossQuote: OrderbookRoutePlan | null = null;
+        try {
+          crossQuote = await quoteOrderbookTake(network, {
+            pairKey: activePair.pairKey,
+            tokenCodeHash: activePair.tokenCodeHash,
+            tokenID: activePair.tokenID,
+            side,
+            targetToken: Number(remainingRaw),
+            ...priceLimitPayload,
+          });
+        } catch (err: any) {
+          const msg = String(err?.message || "");
+          // Expected "no crossing / no fillable counterparty" responses from RouteTake mean
+          // nothing matches at this limit price — break out and post the resting Limit order.
+          if (
+            /no available (buy|sell) liquidity|no fillable orders satisfy minfill\/dust/i.test(msg)
+          ) {
+            break;
+          }
+          message.error(
+            msg || "Failed to check crossing orders; please refresh and retry."
+          );
+          void loadPairData();
           return;
         }
-        const defaultMinQuote = sellQuoteRaw / BigInt(100) || BigInt(1);
-        const customMinQuote =
-          customMinRaw > BigInt(0)
-            ? (customMinRaw * pNum + pDen - BigInt(1)) / pDen
-            : defaultMinQuote;
-        const clampedMinQuote =
-          customMinQuote > sellQuoteRaw
-            ? sellQuoteRaw
-            : customMinQuote <= BigInt(0)
-              ? BigInt(1)
-              : customMinQuote;
-
-        await runMetaletOrderbookFlow({
-          kind: "place",
-          title: `Place FT/FT Bid · OrderTokenV2`,
-          summary: `Lock ${formatRawAmount(sellQuoteRaw, quoteDecimals, 6)} ${quoteSymbol} to buy ${amountInput} ${tokenSymbol} at ${priceInput} ${quoteSymbol} (Maker 0% fee, Partial Fill enabled).`,
-          hasSoftLock: false,
+        if (!crossQuote || crossQuote.legs.length === 0 || crossQuote.filledToken <= 0) {
+          break;
+        }
+        const batchTarget = Number(remainingRaw);
+        const batchQtyText = formatRawToInputString(crossQuote.filledToken, tokenDecimals);
+        const batchAvgHuman = formatHumanPriceFromRaw(
+          crossQuote.avgPrice,
+          tokenDecimals,
+          quoteDecimals
+        );
+        const res = await runMetaletOrderbookFlow({
+          kind: "take",
+          title:
+            crossQuote.unfilledToken === 0
+              ? `Limit ${side === "buy" ? "Buy" : "Sell"} · Instant Match`
+              : `Limit ${side === "buy" ? "Buy" : "Sell"} · Match Batch #${batchIdx + 1}`,
+          summary: `Match ${batchQtyText} ${tokenSymbol} across ${crossQuote.legs.length} crossing order(s) @ avg ${batchAvgHuman} ${quoteSymbol} (limit ${priceInput} ${quoteSymbol}).`,
+          hasSoftLock: true,
           prepareFn: () =>
-            prepareOrderbookPlace(network, {
-              side: "token",
-              makerAddress: mvcAddress,
-              sellTokenCodeHash: activePair.quoteTokenCodeHash,
-              sellTokenID: activePair.quoteTokenID,
-              buyTokenCodeHash: activePair.tokenCodeHash,
-              buyTokenID: activePair.tokenID,
-              sellAmount: sellQuoteRaw.toString(),
-              priceNum: frac.priceDen,
-              priceDen: frac.priceNum,
-              minFillAmount: clampedMinQuote.toString(),
+            prepareOrderbookTake(network, {
+              takerAddress: mvcAddress,
+              pairKey: activePair.pairKey,
+              tokenCodeHash: activePair.tokenCodeHash,
+              tokenID: activePair.tokenID,
+              side,
+              targetToken: batchTarget,
+              ...priceLimitPayload,
             }),
         });
+        if (!res.ok) return;
+        const filledRaw = BigInt(res.draft?.routePlan?.filledToken || crossQuote.filledToken);
+        if (filledRaw <= BigInt(0)) break;
+        matchedTotalRaw += filledRaw;
+        remainingRaw = remainingRaw > filledRaw ? remainingRaw - filledRaw : BigInt(0);
+        batchIdx += 1;
+        if (remainingRaw > BigInt(0)) {
+          await new Promise((resolve) => window.setTimeout(resolve, 600));
+        }
       }
+    }
+
+    if (remainingRaw <= BigInt(0)) {
+      setLimitCrossPlan(null);
       return;
     }
 
-    if (side === "sell") {
-      const defaultMin = tokenAmountRaw / BigInt(100) || BigInt(1);
-      const minFillRaw = customMinRaw > BigInt(0) && customMinRaw <= tokenAmountRaw ? customMinRaw : defaultMin;
-      await runMetaletOrderbookFlow({
-        kind: "place",
-        title: `Place Limit Ask · OrderAskV2`,
-        summary: `Lock ${amountInput} ${tokenSymbol} at ${priceInput} SPACE/${tokenSymbol} (Maker 0% fee, Partial Fill enabled).`,
-        hasSoftLock: false,
-        prepareFn: () =>
-          prepareOrderbookPlace(network, {
-            side: "ask",
-            makerAddress: mvcAddress,
-            tokenCodeHash: activePair.tokenCodeHash,
-            tokenID: activePair.tokenID,
-            tokenAmount: tokenAmountRaw.toString(),
-            priceNum: frac.priceNum,
-            priceDen: frac.priceDen,
-            minFillAmount: minFillRaw.toString(),
-          }),
-      });
-    } else {
-      // Bid locks SPACE sats = ceil(tokenAmountRaw * priceNum / priceDen)
-      const pNum = BigInt(frac.priceNum);
-      const pDen = BigInt(frac.priceDen);
-      const spendSats = (tokenAmountRaw * pNum + pDen - BigInt(1)) / pDen;
-      if (spendSats < BigInt(600)) {
-        message.warning("Order total must be at least 600 sats to satisfy MVC dust rules.");
-        return;
-      }
-      const defaultMinSats = spendSats / BigInt(20) > BigInt(600) ? spendSats / BigInt(20) : BigInt(600);
-      const minFillSats =
-        customMinRaw > BigInt(0)
-          ? (customMinRaw * pNum + pDen - BigInt(1)) / pDen
-          : defaultMinSats;
-      const clampedMinSats = minFillSats > spendSats ? spendSats : minFillSats < BigInt(546) ? BigInt(546) : minFillSats;
-
-      await runMetaletOrderbookFlow({
-        kind: "place",
-        title: `Place Limit Bid · OrderBidV2`,
-        summary: `Lock ${formatRawAmount(spendSats, SPACE_DECIMALS, 6)} SPACE to buy ${amountInput} ${tokenSymbol} at ${priceInput} SPACE (Maker 0% fee, Partial Fill enabled).`,
-        hasSoftLock: false,
-        prepareFn: () =>
-          prepareOrderbookPlace(network, {
-            side: "bid",
-            makerAddress: mvcAddress,
-            tokenCodeHash: activePair.tokenCodeHash,
-            tokenID: activePair.tokenID,
-            spendSats: spendSats.toString(),
-            priceNum: frac.priceNum,
-            priceDen: frac.priceDen,
-            minFillAmount: clampedMinSats.toString(),
-          }),
-      });
-    }
+    await placeRestingLimitOrder(remainingRaw, frac, matchedTotalRaw);
   };
 
   // Cancel Live Order
@@ -867,6 +1211,78 @@ export default function BookPage() {
           tokenVout: ord.tokenVout,
         }),
     });
+  };
+
+  // Summarize total recoverable tokens across stranded escrows (e.g. "40 MC")
+  const refundableSummaryText = useMemo(() => {
+    if (refundableFillers.length === 0) return "";
+    const totals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+    for (const item of refundableFillers) {
+      const key = `${item.tokenCodeHash}:${item.tokenID}`.toLowerCase();
+      const prev = totals.get(key) || {
+        symbol: item.tokenSymbol || "TOKEN",
+        decimals: item.tokenDecimals ?? 8,
+        raw: BigInt(0),
+      };
+      prev.raw += BigInt(item.tokenAmount || "0");
+      totals.set(key, prev);
+    }
+    return Array.from(totals.values())
+      .map((t) => `${formatRawAmount(t.raw.toString(), t.decimals, 4)} ${t.symbol}`)
+      .join(" + ");
+  }, [refundableFillers]);
+
+  // One-click non-custodial OP_REFUND for 1 or all stranded OrderBidFiller / OrderTokenFiller escrows
+  const handleRefundFillers = async (items: OrderbookRefundableFiller[]) => {
+    if (!mvcAddress) {
+      await connectMvcWallet();
+      return;
+    }
+    if (!items || items.length === 0) return;
+
+    const totalBatches = Math.ceil(items.length / 4);
+    for (let b = 0; b < totalBatches; b++) {
+      const batch = items.slice(b * 4, (b + 1) * 4);
+      const batchTotals = new Map<string, { symbol: string; decimals: number; raw: bigint }>();
+      for (const it of batch) {
+        const key = `${it.tokenCodeHash}:${it.tokenID}`.toLowerCase();
+        const prev = batchTotals.get(key) || {
+          symbol: it.tokenSymbol || "TOKEN",
+          decimals: it.tokenDecimals ?? 8,
+          raw: BigInt(0),
+        };
+        prev.raw += BigInt(it.tokenAmount || "0");
+        batchTotals.set(key, prev);
+      }
+      const amtText = Array.from(batchTotals.values())
+        .map((t) => `${formatRawAmount(t.raw.toString(), t.decimals, 4)} ${t.symbol}`)
+        .join(" + ");
+
+      const res = await runMetaletOrderbookFlow({
+        kind: "refund",
+        title:
+          totalBatches > 1
+            ? `Escrow OP_REFUND · Batch ${b + 1}/${totalBatches}`
+            : `Escrow OP_REFUND · Reclaim ${amtText}`,
+        summary: `Reclaim ${amtText} from ${batch.length} stranded escrow contract(s) directly back to ${shortHash(mvcAddress, 8, 6)}.`,
+        hasSoftLock: false,
+        prepareFn: () =>
+          prepareOrderbookRefund(network, {
+            takerAddress: mvcAddress,
+            items: batch.map((it) => ({
+              kind: it.kind,
+              fillerTxid: it.fillerTxid,
+              fillerVout: it.fillerVout,
+              tokenTxid: it.tokenTxid,
+              tokenVout: it.tokenVout,
+            })),
+          }),
+      });
+      if (!res.ok) return;
+      if (b + 1 < totalBatches) {
+        await new Promise((resolve) => window.setTimeout(resolve, 600));
+      }
+    }
   };
 
   // Percentage quick-fill
@@ -1355,8 +1771,14 @@ export default function BookPage() {
                       className={`bookObRow ask ${(lvl.lockedCount || 0) > 0 ? "locked" : ""}`}
                       onClick={() => {
                         if (pHuman !== "—") setPriceInput(pHuman);
-                        setOrderType("limit");
                         setSide("buy");
+                        if (orderType === "market" || !amountInput.trim()) {
+                          const qtyStr = formatRawToInputString(lvl.tokenAmount, tokenDecimals);
+                          if (qtyStr) {
+                            setAmountInput(qtyStr);
+                            setActivePct(null);
+                          }
+                        }
                       }}
                       title={
                         (lvl.lockedCount || 0) > 0
@@ -1412,8 +1834,14 @@ export default function BookPage() {
                       className={`bookObRow bid ${(lvl.lockedCount || 0) > 0 ? "locked" : ""}`}
                       onClick={() => {
                         if (pHuman !== "—") setPriceInput(pHuman);
-                        setOrderType("limit");
                         setSide("sell");
+                        if (orderType === "market" || !amountInput.trim()) {
+                          const qtyStr = formatRawToInputString(lvl.tokenAmount, tokenDecimals);
+                          if (qtyStr) {
+                            setAmountInput(qtyStr);
+                            setActivePct(null);
+                          }
+                        }
                       }}
                     >
                       <div className="bar" style={{ width: `${pctW}%` }} />
@@ -1583,11 +2011,149 @@ export default function BookPage() {
                 >
                   <Trans>Pair Fills</Trans>
                 </button>
+                <button
+                  type="button"
+                  className={`bookPTab ${ordersTab === "refund" ? "active" : ""}`}
+                  onClick={() => setOrdersTab("refund")}
+                >
+                  <Trans>Escrow Refund</Trans>
+                  {refundableFillers.length > 0 && (
+                    <span className="bookRefundTabBadge">{refundableFillers.length}</span>
+                  )}
+                </button>
               </div>
             </div>
 
+            {mvcAddress && refundableFillers.length > 0 && ordersTab !== "refund" && (
+              <div className="bookRefundBanner">
+                <div className="bookRefundBannerText">
+                  <b>
+                    <Trans>Recoverable Escrow Assets</Trans>: {refundableSummaryText} (
+                    {refundableFillers.length})
+                  </b>
+                  <span>
+                    <Trans>
+                      Tokens locked in interrupted Take transactions can be reclaimed directly to your wallet via OP_REFUND.
+                    </Trans>
+                  </span>
+                </div>
+                <div className="bookRefundActions">
+                  <button
+                    type="button"
+                    className="bookRefundBtn"
+                    onClick={() => setOrdersTab("refund")}
+                  >
+                    <Trans>Details</Trans>
+                  </button>
+                  <button
+                    type="button"
+                    className="bookRefundAllBtn"
+                    onClick={() => void handleRefundFillers(refundableFillers)}
+                  >
+                    <Trans>One-Click Refund All</Trans>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="bookOrderList">
-              {ordersTab === "open" ? (
+              {ordersTab === "refund" ? (
+                !mvcAddress ? (
+                  <div className="bookEmptyHint">
+                    <Trans>Connect Metalet (MVC) to scan and reclaim stranded escrow assets.</Trans>
+                  </div>
+                ) : (
+                  <>
+                    <div className="bookRefundToolbar">
+                      <span>
+                        {loadingRefunds
+                          ? "Scanning recent MVC transactions for stranded escrows..."
+                          : refundableFillers.length > 0
+                            ? `${refundableFillers.length} refundable escrow(s) · ${refundableSummaryText}`
+                            : "No stranded escrow contracts found in recent transactions."}
+                      </span>
+                      <div className="bookRefundActions">
+                        <button
+                          type="button"
+                          className="bookScanBtn"
+                          disabled={loadingRefunds}
+                          onClick={() => void loadRefundableFillers()}
+                        >
+                          <ReloadOutlined spin={loadingRefunds} />{" "}
+                          <Trans>Rescan</Trans>
+                        </button>
+                        {refundableFillers.length > 0 && (
+                          <button
+                            type="button"
+                            className="bookRefundAllBtn"
+                            onClick={() => void handleRefundFillers(refundableFillers)}
+                          >
+                            <Trans>One-Click Refund All</Trans> ({refundableFillers.length})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {refundableFillers.length === 0 && !loadingRefunds ? (
+                      <div className="bookEmptyHint">
+                        <Trans>All your Take transactions settled cleanly — no refund needed.</Trans>
+                      </div>
+                    ) : (
+                      refundableFillers.map((item) => {
+                        const key = `${item.fillerTxid}:${item.fillerVout}:${item.tokenTxid}:${item.tokenVout}`;
+                        const isTokFiller = item.kind === "token_filler";
+                        const dec = item.tokenDecimals ?? 8;
+                        const sym = item.tokenSymbol || shortHash(item.tokenID, 4, 4);
+                        return (
+                          <div key={key} className="bookOrdItem">
+                            <div className="bookOrdTop">
+                              <div className="bookOrdLeft">
+                                <span className={`bookSideBadge ${isTokFiller ? "ask" : "bid"}`}>
+                                  {isTokFiller ? "Token Escrow" : "Bid Escrow"}
+                                </span>
+                                <span className="bookOrdPair">
+                                  {formatRawAmount(item.tokenAmount, dec, 4)} {sym}
+                                </span>
+                                <a
+                                  href={getMvcExplorerTxUrl(item.tokenTxid, network)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="bookOrdMeta"
+                                >
+                                  {shortHash(item.tokenTxid, 6, 4)}:{item.tokenVout} ↗
+                                </a>
+                              </div>
+                              <button
+                                type="button"
+                                className="bookRefundBtn"
+                                onClick={() => void handleRefundFillers([item])}
+                              >
+                                <Trans>Refund</Trans>
+                              </button>
+                            </div>
+                            <div className="bookOrdMid">
+                              <span>
+                                <Trans>Escrow</Trans>{" "}
+                                <b>
+                                  {shortHash(item.fillerTxid, 6, 4)}:{item.fillerVout}
+                                </b>
+                              </span>
+                              {isTokFiller && item.fillerSatoshis > 546 && (
+                                <span style={{ color: "var(--book-lime)" }}>
+                                  + {formatRawAmount(String(item.fillerSatoshis), SPACE_DECIMALS, 5)}{" "}
+                                  SPACE
+                                </span>
+                              )}
+                              <span style={{ color: "var(--book-text-3)" }}>
+                                {item.time ? formatClockTime(item.time * 1000) : "—"}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </>
+                )
+              ) : ordersTab === "open" ? (
                 !mvcAddress ? (
                   <div className="bookEmptyHint">
                     <Trans>Connect Metalet (MVC) to view and manage your live orders.</Trans>
@@ -1888,6 +2454,56 @@ export default function BookPage() {
               <div className="bookInlineWarn">{quoteError}</div>
             )}
 
+            {orderType === "limit" && limitCrossPlan && limitCrossPlan.legs.length > 0 && (
+              <div className="bookInlineMatch">
+                {limitCrossPlan.unfilledToken === 0 ? (
+                  <>
+                    <b>Instant Match</b> · Will take{" "}
+                    <b>
+                      {formatRawAmount(String(limitCrossPlan.filledToken), tokenDecimals, 4)}{" "}
+                      {tokenSymbol}
+                    </b>{" "}
+                    across {limitCrossPlan.legs.length} order(s) @ avg{" "}
+                    <b>
+                      {formatHumanPriceFromRaw(
+                        limitCrossPlan.avgPrice,
+                        tokenDecimals,
+                        quoteDecimals
+                      )}{" "}
+                      {quoteSymbol}
+                    </b>
+                  </>
+                ) : (
+                  <>
+                    <b>Cross &amp; Post</b> · Take{" "}
+                    <b>
+                      {formatRawAmount(String(limitCrossPlan.filledToken), tokenDecimals, 4)}{" "}
+                      {tokenSymbol}
+                    </b>{" "}
+                    now @ avg{" "}
+                    <b>
+                      {formatHumanPriceFromRaw(
+                        limitCrossPlan.avgPrice,
+                        tokenDecimals,
+                        quoteDecimals
+                      )}{" "}
+                      {quoteSymbol}
+                    </b>
+                    , then post{" "}
+                    <b>
+                      {formatRawAmount(String(limitCrossPlan.unfilledToken), tokenDecimals, 4)}{" "}
+                      {tokenSymbol}
+                    </b>{" "}
+                    resting {side === "buy" ? "Bid" : "Ask"} @ {priceInput}
+                  </>
+                )}
+              </div>
+            )}
+
+            {orderType === "limit" && limitCrossNote && !limitCrossPlan && (
+              <div className="bookInlineWarn">{limitCrossNote}</div>
+            )}
+
             <div className="bookSummaryGrid">
               <div className="bookSgCell">
                 <div className="bookSgK">
@@ -1902,7 +2518,7 @@ export default function BookPage() {
                   <Trans>Protocol Fee</Trans>
                 </div>
                 <div className="bookSgV">
-                  {orderType === "limit"
+                  {orderType === "limit" && !(limitCrossPlan && limitCrossPlan.legs.length > 0)
                     ? `0 ${quoteSymbol} (Maker)`
                     : `${estimatedTotals.feeQuote} ${estimatedTotals.feeUnit}`}
                 </div>
@@ -1928,6 +2544,14 @@ export default function BookPage() {
                 ) : (
                   `Market Sell ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "TakeBid"})`
                 )
+              ) : limitCrossLoading ? (
+                <Trans>Checking Order Book Match...</Trans>
+              ) : limitCrossPlan && limitCrossPlan.legs.length > 0 ? (
+                limitCrossPlan.unfilledToken === 0 ? (
+                  `${side === "buy" ? "Buy" : "Sell"} ${tokenSymbol} · Instant Match (${formatRawToInputString(limitCrossPlan.filledToken, tokenDecimals)} ${tokenSymbol})`
+                ) : (
+                  `Match ${formatRawToInputString(limitCrossPlan.filledToken, tokenDecimals)} + Post ${formatRawToInputString(limitCrossPlan.unfilledToken, tokenDecimals)} ${tokenSymbol}`
+                )
               ) : side === "buy" ? (
                 `Place Bid · Buy ${tokenSymbol} (${isTokenPair ? "OrderTokenV2" : "OrderBidV2"})`
               ) : (
@@ -1940,7 +2564,7 @@ export default function BookPage() {
           <div className="bookCard">
             <div className="bookCardHead">
               <span className="bookCardTitle">
-                {orderType === "market" ? (
+                {orderType === "market" || (limitCrossPlan && limitCrossPlan.legs.length > 0) ? (
                   <Trans>Smart Order Router Plan</Trans>
                 ) : isTokenPair ? (
                   <Trans>OrderTokenV2 Covenant Rules</Trans>
@@ -1953,43 +2577,58 @@ export default function BookPage() {
               <span style={{ fontFamily: "var(--book-mono)", fontSize: 11, color: "var(--book-lime)" }}>
                 {orderType === "market"
                   ? `${routePlan?.legs.length || 0} UTXO Legs`
-                  : "Partial Fill V2"}
+                  : limitCrossPlan && limitCrossPlan.legs.length > 0
+                    ? `${limitCrossPlan.legs.length} Crossing Legs`
+                    : "Partial Fill V2"}
               </span>
             </div>
 
-            {orderType === "market" ? (
-              routePlan && routePlan.legs.length > 0 ? (
-                <>
-                  {routePlan.legs.map((leg, i) => (
-                    <div key={leg.outpoint} className="bookLegCard">
-                      <span>
-                        Leg #{i + 1} · {formatHumanPriceFromRaw(leg.price, tokenDecimals, quoteDecimals)}
-                      </span>
-                      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <b>
-                          {formatRawAmount(String(leg.fillToken), tokenDecimals, 2)} {tokenSymbol}
-                        </b>
-                        <span className={`bookLegBadge ${leg.isPartial ? "part" : "full"}`}>
-                          {leg.isPartial ? "Partial" : "Full"}
+            {orderType === "market" || (limitCrossPlan && limitCrossPlan.legs.length > 0) ? (
+              (() => {
+                const activePlan = orderType === "market" ? routePlan : limitCrossPlan;
+                return activePlan && activePlan.legs.length > 0 ? (
+                  <>
+                    {activePlan.legs.map((leg, i) => (
+                      <div key={leg.outpoint} className="bookLegCard">
+                        <span>
+                          Leg #{i + 1} · {formatHumanPriceFromRaw(leg.price, tokenDecimals, quoteDecimals)}
                         </span>
-                      </span>
-                    </div>
-                  ))}
-                  {routePlan.unfilledToken > 0 && (
-                    <div className="bookInlineWarn" style={{ marginTop: 6, marginBottom: 0 }}>
-                      <Trans>Partial depth available</Trans>:{" "}
-                      {formatRawAmount(String(routePlan.unfilledToken), tokenDecimals, 2)}{" "}
-                      {tokenSymbol} <Trans>unfilled</Trans>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="bookLegCard">
-                  <span style={{ color: "var(--book-text-3)" }}>
-                    <Trans>Enter an amount to preview multi-UTXO sweep legs.</Trans>
-                  </span>
-                </div>
-              )
+                        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <b>
+                            {formatRawAmount(String(leg.fillToken), tokenDecimals, 2)} {tokenSymbol}
+                          </b>
+                          <span className={`bookLegBadge ${leg.isPartial ? "part" : "full"}`}>
+                            {leg.isPartial ? "Partial" : "Full"}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                    {activePlan.unfilledToken > 0 && (
+                      <div className="bookInlineWarn" style={{ marginTop: 6, marginBottom: 0 }}>
+                        {orderType === "limit" ? (
+                          <>
+                            <Trans>Remaining will post as Limit {side === "buy" ? "Bid" : "Ask"}</Trans>:{" "}
+                            {formatRawAmount(String(activePlan.unfilledToken), tokenDecimals, 2)}{" "}
+                            {tokenSymbol} @ {priceInput}
+                          </>
+                        ) : (
+                          <>
+                            <Trans>Partial depth available</Trans>:{" "}
+                            {formatRawAmount(String(activePlan.unfilledToken), tokenDecimals, 2)}{" "}
+                            {tokenSymbol} <Trans>unfilled</Trans>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="bookLegCard">
+                    <span style={{ color: "var(--book-text-3)" }}>
+                      <Trans>Enter an amount to preview multi-UTXO sweep legs.</Trans>
+                    </span>
+                  </div>
+                );
+              })()
             ) : (
               <>
                 <div className="bookLegCard">

@@ -184,6 +184,10 @@ export function formatHumanPriceFromRaw(
 
 export function formatHumanPriceNumber(human: number): string {
   if (!Number.isFinite(human) || human <= 0) return "—";
+  if (human < 0.000001) {
+    const fixed = human.toFixed(12).replace(/\.?0+$/, "");
+    return fixed === "0" ? human.toPrecision(4) : fixed;
+  }
   if (human < 0.001) return human.toFixed(8);
   if (human < 0.1) return human.toFixed(6);
   if (human < 10) return human.toFixed(5);
@@ -201,14 +205,31 @@ export function rawPriceToHumanNumber(
   return raw * Math.pow(10, tokenDecimals - quoteDecimals);
 }
 
+export function formatRawToInputString(
+  raw: bigint | string | number,
+  decimals: number
+): string {
+  const s = formatRawAmount(String(raw), decimals, Math.min(8, Math.max(2, decimals)))
+    .replace(/,/g, "")
+    .trim();
+  if (!s || s === "—") return "";
+  if (s.includes(".")) {
+    return s.replace(/\.?0+$/, "");
+  }
+  return s;
+}
+
 export function formatSpreadPct(
   bestAskRaw: string | undefined,
   bestBidRaw: string | undefined
 ): string {
   const ask = Number(bestAskRaw || "0");
   const bid = Number(bestBidRaw || "0");
-  if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0 || ask < bid) {
+  if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0) {
     return "—";
+  }
+  if (ask < bid) {
+    return "Crossed";
   }
   return `${(((ask - bid) / ask) * 100).toFixed(2)}%`;
 }
