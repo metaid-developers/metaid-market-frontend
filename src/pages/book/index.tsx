@@ -208,7 +208,6 @@ export default function BookPage() {
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [priceInput, setPriceInput] = useState<string>("");
   const [amountInput, setAmountInput] = useState<string>("");
-  const [minFillInput, setMinFillInput] = useState<string>("");
   const [activePct, setActivePct] = useState<number | null>(null);
 
   // Market Smart Order Router Quote & Limit Crossing Quote
@@ -786,7 +785,7 @@ export default function BookPage() {
           const msg = String(err?.message || "");
           if (/minfill|dust/i.test(msg)) {
             setLimitCrossNote(
-              `Limit price crosses the book, but ${amountInput} ${tokenSymbol} cannot satisfy counterparty minFill/dust — will post as a resting order.`
+              `Limit price crosses an existing order, but ${amountInput} ${tokenSymbol} is below that legacy order's on-chain minimum fill size — will post as a resting order.`
             );
           } else {
             setLimitCrossNote("");
@@ -1000,9 +999,9 @@ export default function BookPage() {
     matchedBeforeRaw: bigint = BigInt(0)
   ) => {
     if (!activePair) return;
-    const customMinRaw = minFillInput.trim()
-      ? parseAmountToRaw(minFillInput, tokenDecimals)
-      : BigInt(0);
+    // Dust-safe minimum fill floor (~1,000 sats = 0.00001 SPACE) for SPACE/FT pairs
+    // and 1 raw unit for FT/FT pairs so large maker orders never block small taker fills.
+    const MIN_FILL_SATS_FLOOR = BigInt(1000);
     const displayAmt = formatRawToInputString(orderAmountRaw, tokenDecimals) || amountInput;
 
     if (isTokenPair) {
@@ -1015,9 +1014,7 @@ export default function BookPage() {
 
       if (side === "sell") {
         // Canonical FT/FT Ask: lock Base FT (sellToken), require Quote FT (buyToken)
-        const defaultMin = orderAmountRaw / BigInt(100) || BigInt(1);
-        const minFillRaw =
-          customMinRaw > BigInt(0) && customMinRaw <= orderAmountRaw ? customMinRaw : defaultMin;
+        const minFillRaw = BigInt(1);
         await runMetaletOrderbookFlow({
           kind: "place",
           title: `Place FT/FT Ask · OrderTokenV2`,
@@ -1048,17 +1045,7 @@ export default function BookPage() {
           }
           return;
         }
-        const defaultMinQuote = sellQuoteRaw / BigInt(100) || BigInt(1);
-        const customMinQuote =
-          customMinRaw > BigInt(0)
-            ? (customMinRaw * pNum + pDen - BigInt(1)) / pDen
-            : defaultMinQuote;
-        const clampedMinQuote =
-          customMinQuote > sellQuoteRaw
-            ? sellQuoteRaw
-            : customMinQuote <= BigInt(0)
-              ? BigInt(1)
-              : customMinQuote;
+        const clampedMinQuote = BigInt(1);
 
         await runMetaletOrderbookFlow({
           kind: "place",
@@ -1084,9 +1071,15 @@ export default function BookPage() {
     }
 
     if (side === "sell") {
-      const defaultMin = orderAmountRaw / BigInt(100) || BigInt(1);
+      const pNum = BigInt(frac.priceNum);
+      const pDen = BigInt(frac.priceDen);
+      const dustFloorToken = (MIN_FILL_SATS_FLOOR * pDen + pNum - BigInt(1)) / pNum;
       const minFillRaw =
-        customMinRaw > BigInt(0) && customMinRaw <= orderAmountRaw ? customMinRaw : defaultMin;
+        dustFloorToken > orderAmountRaw
+          ? orderAmountRaw
+          : dustFloorToken < BigInt(1)
+            ? BigInt(1)
+            : dustFloorToken;
       await runMetaletOrderbookFlow({
         kind: "place",
         title: `Place Limit Ask · OrderAskV2`,
@@ -1119,22 +1112,15 @@ export default function BookPage() {
         return;
       }
       const maxTokenForBid = (spendSats * pDen) / pNum;
-      const minTokenForDust = (BigInt(546) * pDen + pNum - BigInt(1)) / pNum;
-      const defaultMinToken = maxTokenForBid / BigInt(100) || BigInt(1);
-      const targetMinToken =
-        customMinRaw > BigInt(0)
-          ? customMinRaw
-          : defaultMinToken > minTokenForDust
-            ? defaultMinToken
-            : minTokenForDust;
+      const dustFloorToken = (MIN_FILL_SATS_FLOOR * pDen + pNum - BigInt(1)) / pNum;
       const clampedMinToken =
-        targetMinToken > maxTokenForBid
+        dustFloorToken > maxTokenForBid
           ? maxTokenForBid > BigInt(0)
             ? maxTokenForBid
             : BigInt(1)
-          : targetMinToken <= BigInt(0)
+          : dustFloorToken < BigInt(1)
             ? BigInt(1)
-            : targetMinToken;
+            : dustFloorToken;
 
       await runMetaletOrderbookFlow({
         kind: "place",
@@ -2789,22 +2775,6 @@ export default function BookPage() {
                 </button>
               ))}
             </div>
-
-            {orderType === "limit" && (
-              <div className="bookMinFillRow">
-                <span>
-                  <Trans>Min Fill Dust Guard</Trans> ({tokenSymbol})
-                </span>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  placeholder="Auto (1%)"
-                  value={minFillInput}
-                  onChange={(e) => setMinFillInput(e.target.value)}
-                />
-              </div>
-            )}
 
             {quoteError && orderType === "market" && (
               <div className="bookInlineWarn">{quoteError}</div>

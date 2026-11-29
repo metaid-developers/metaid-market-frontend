@@ -435,6 +435,14 @@ export function formatOrderbookError(rawMsg: string): FormattedOrderbookError {
     };
   }
 
+  if (lower.includes("minfill") || lower.includes("min fill")) {
+    return {
+      summary:
+        "当前输入数量低于对手盘历史旧挂单在链上设定的最小成交量，请适当调大数量或选择其他档位成交。",
+      detail: raw,
+    };
+  }
+
   if (lower.includes("user reject") || lower.includes("cancelled") || lower.includes("canceled")) {
     return {
       summary: "已取消钱包签名。",
