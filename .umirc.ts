@@ -12,6 +12,9 @@ export default defineConfig({
     { path: "/book", component: "book" },
     { path: "/book/:pair", component: "book" },
     { path: "/book/:pair/:quote", component: "book" },
+    { path: "/nft", component: "nft" },
+    { path: "/nft/admin", component: "nft/admin" },
+    { path: "/nft/:genesis", component: "nft/album" },
     { path: "/sale", component: "sale" },
     { path: "/order", component: "detail" },
     { path: "/history", component: "history" },
@@ -49,5 +52,6 @@ export default defineConfig({
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
     "process.env.METAID_SWAP_API_BASE": process.env.METAID_SWAP_API_BASE,
     "process.env.METAID_ORDERBOOK_API_BASE": process.env.METAID_ORDERBOOK_API_BASE,
+    "process.env.NFT_API_BASE": process.env.NFT_API_BASE,
   },
 });
