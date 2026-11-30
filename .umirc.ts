@@ -7,6 +7,7 @@ export default defineConfig({
     { path: "/market/:tab/:mrc20Tab", component: "index" },
     { path: "/inscribe", component: "inscribe" },
     { path: "/launch", component: "launch" },
+    { path: "/bridge", component: "bridge" },
     { path: "/swap", component: "swap" },
     { path: "/swap/:poolId", component: "swap" },
     { path: "/book", component: "book" },
@@ -49,5 +50,7 @@ export default defineConfig({
     "process.env.METAID_MARKET_NETWORK": process.env.METAID_MARKET_NETWORK,
     "process.env.METAID_SWAP_API_BASE": process.env.METAID_SWAP_API_BASE,
     "process.env.METAID_ORDERBOOK_API_BASE": process.env.METAID_ORDERBOOK_API_BASE,
+    "process.env.METAID_BRIDGE_API_BASE": process.env.METAID_BRIDGE_API_BASE,
+    "process.env.METAID_MBTC_TOKEN_ID": process.env.METAID_MBTC_TOKEN_ID,
   },
 });

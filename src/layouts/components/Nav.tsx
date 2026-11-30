@@ -7,6 +7,8 @@ import home2 from "@/assets/home2.svg";
 import inscribe1 from "@/assets/Inscribe1.svg";
 import inscribe2 from "@/assets/Inscribe2.svg";
 import launch from "@/assets/launch.svg";
+import bridge1 from "@/assets/bridge1.svg";
+import bridge2 from "@/assets/bridge2.svg";
 import swap1 from "@/assets/swap1.svg";
 import swap2 from "@/assets/swap2.svg";
 import book1 from "@/assets/book1.svg";
@@ -34,6 +36,12 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
+  {
+    label: "Bridge",
+    key: "/bridge",
+    icon: bridge2,
+    activeIvon: bridge1,
+  },
   // Hidden from navigation until Book / Swap are ready for public launch; direct /book and /swap routes remain accessible.
   // {
   //   label: "Book",
@@ -53,6 +61,7 @@ export default () => {
   const path = location.pathname;
   const isItemActive = (key: string) =>
     path === key ||
+    (key === "/bridge" && path.startsWith("/bridge/")) ||
     (key === "/swap" && path.startsWith("/swap/")) ||
     (key === "/book" && path.startsWith("/book/"));
   const onClick = (key: string) => {

@@ -1868,7 +1868,7 @@ export default function BookPage() {
                 className={`bookPTab ${customQuoteMode === "token" ? "active" : ""}`}
                 onClick={() => setCustomQuoteMode("token")}
               >
-                <Trans>FT / FT (e.g. WBTC)</Trans>
+                <Trans>FT / FT (e.g. MBTC)</Trans>
               </button>
               <button
                 type="button"
@@ -1909,16 +1909,16 @@ export default function BookPage() {
                 <button
                   type="button"
                   className="bookWalletChip"
-                  title="Use WBTC as Quote token"
+                  title={`Use ${FEATURED_ORDERBOOK_TOKENS[0].symbol} as Quote token`}
                   onClick={() => {
-                    const wbtc = FEATURED_ORDERBOOK_TOKENS[0];
-                    setCustomQuoteCodeHash(wbtc.codeHash);
-                    setCustomQuoteTokenID(wbtc.tokenID);
-                    setCustomQuoteSymbol(wbtc.symbol);
-                    setCustomQuoteDecimals(String(wbtc.decimals));
+                    const primaryBtc = FEATURED_ORDERBOOK_TOKENS[0];
+                    setCustomQuoteCodeHash(primaryBtc.codeHash);
+                    setCustomQuoteTokenID(primaryBtc.tokenID);
+                    setCustomQuoteSymbol(primaryBtc.symbol);
+                    setCustomQuoteDecimals(String(primaryBtc.decimals));
                   }}
                 >
-                  Quote: WBTC
+                  Quote: {FEATURED_ORDERBOOK_TOKENS[0].symbol}
                 </button>
               )}
             </div>

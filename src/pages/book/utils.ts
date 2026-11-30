@@ -26,14 +26,36 @@ export interface FeaturedOrderbookToken {
   decimals: number;
 }
 
+const WIN_MBTC_TOKEN_ID =
+  typeof window !== "undefined"
+    ? ((window as any).METAID_MBTC_TOKEN_ID as string | undefined)
+    : undefined;
+const ENV_MBTC_TOKEN_ID = (
+  WIN_MBTC_TOKEN_ID ||
+  (process.env.METAID_MBTC_TOKEN_ID as string | undefined) ||
+  ""
+)
+  .trim()
+  .toLowerCase();
+
+const PRIMARY_BTC_QUOTE_TOKEN: FeaturedOrderbookToken = ENV_MBTC_TOKEN_ID
+  ? {
+      symbol: "MBTC",
+      name: "Mapped Bitcoin",
+      codeHash: "c9cc7bbd1010b44873959a8b1a2bcedeb62302b7",
+      tokenID: ENV_MBTC_TOKEN_ID,
+      decimals: 8,
+    }
+  : {
+      symbol: "WBTC",
+      name: "Wrapped-Bitcoin",
+      codeHash: "c9cc7bbd1010b44873959a8b1a2bcedeb62302b7",
+      tokenID: "2ee1af1ae2d3605f08894c17358c99f1fc4c1325",
+      decimals: 8,
+    };
+
 export const FEATURED_ORDERBOOK_TOKENS: FeaturedOrderbookToken[] = [
-  {
-    symbol: "WBTC",
-    name: "Wrapped-Bitcoin",
-    codeHash: "c9cc7bbd1010b44873959a8b1a2bcedeb62302b7",
-    tokenID: "2ee1af1ae2d3605f08894c17358c99f1fc4c1325",
-    decimals: 8,
-  },
+  PRIMARY_BTC_QUOTE_TOKEN,
   {
     symbol: "METAID",
     name: "MetaID",

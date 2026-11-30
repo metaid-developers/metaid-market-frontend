@@ -473,4 +473,5 @@ export default {
   "0-conf Broadcast & Optimistic Book Sync": "0-conf 广播 & 乐观盘口热更新",
   "Broadcasted to MVC (0-conf)": "已广播至 MVC 主网 (0-conf)",
   "Waiting for Metalet...": "等待 Metalet 签名确认...",
+  Bridge: "跨链桥",
 };
