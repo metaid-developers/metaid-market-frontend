@@ -1,8 +1,8 @@
 import React from "react";
 import { Modal } from "antd";
 import Trans from "@/components/Trans";
-import { NftCurrency } from "@/services/nftApi";
-import { currencyIcon, mvcTxUrl, rawToDisplay } from "./utils";
+import { NftCurrency, NftListing } from "@/services/nftApi";
+import { currencyIcon, mvcTxUrl, rawToDisplay, shortAddr } from "./utils";
 
 const NFT_IMAGE_PLACEHOLDER = `data:image/svg+xml,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
@@ -163,3 +163,100 @@ export function SignProgressModal({
     </Modal>
   );
 }
+
+export function BuyConfirmModal({
+  open,
+  listing,
+  albumName,
+  feeText,
+  loading,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  listing: NftListing | null;
+  albumName?: string;
+  feeText: string;
+  loading?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      centered
+      footer={null}
+      onCancel={onCancel}
+      width={420}
+      className="nft-modal nft-confirm"
+      zIndex={1100}
+      getContainer={false}
+    >
+      {listing && (
+        <>
+          <div className="cf-head">
+            <div className="cf-thumb">
+              <NftImage
+                src={listing.imageUrl}
+                alt={listing.name || `#${listing.tokenIndex}`}
+              />
+            </div>
+            <div className="cf-titles">
+              <div className="cf-name">
+                {listing.name || `#${listing.tokenIndex}`}
+              </div>
+              <div className="cf-sub">
+                {albumName} · #{listing.tokenIndex}
+              </div>
+            </div>
+          </div>
+          <div className="cf-rows">
+            <div className="cf-row">
+              <span className="k">
+                <Trans>价格</Trans>
+              </span>
+              <span className="v">
+                <PriceTag currency={listing.currency} amount={listing.price} compact />
+              </span>
+            </div>
+            <div className="cf-row">
+              <span className="k">
+                {feeText} <Trans>平台费</Trans>
+              </span>
+              <span className="v">
+                <PriceTag currency={listing.currency} amount={listing.buyerFee} compact />
+              </span>
+            </div>
+            <div className="cf-row total">
+              <span className="k">
+                <Trans>买家支付</Trans>
+              </span>
+              <span className="v">
+                <PriceTag currency={listing.currency} amount={listing.total} />
+              </span>
+            </div>
+            <div className="cf-row">
+              <span className="k">
+                <Trans>Seller</Trans>
+              </span>
+              <span className="v addr">{shortAddr(listing.seller)}</span>
+            </div>
+          </div>
+          <div className="cf-foot">
+            <button className="btn-ghost" onClick={onCancel}>
+              <Trans>取消</Trans>
+            </button>
+            <button
+              className="btn-lime"
+              disabled={loading || listing.locked}
+              onClick={onConfirm}
+            >
+              <Trans>确认购买</Trans>
+            </button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+

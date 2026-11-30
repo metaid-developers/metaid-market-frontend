@@ -254,18 +254,41 @@ export async function fetchNftListings(
   }>(api(network, "/listings"), { params });
 }
 
+export type NftProfile = {
+  address: string;
+  name?: string;
+  avatar?: string;
+  metaid?: string;
+};
+
+export type NftItemDetail = {
+  genesis?: string;
+  codeHash?: string;
+  tokenIndex?: number;
+  name?: string;
+  imageUrl?: string;
+  icon?: string;
+  description?: string;
+  website?: string;
+  issuerName?: string;
+  nftId?: string;
+  metaOutputIndex?: number;
+  sensibleId?: string;
+  tokenSupply?: number;
+  chain?: string;
+  format?: string;
+  owner?: NftProfile | null;
+  issuer?: NftProfile | null;
+  listing?: NftListing;
+  trades?: NftTrade[];
+};
+
 export async function fetchNftItem(
   network: API.Network,
   genesis: string,
   tokenIndex: number | string,
 ) {
-  return nftRequest<{
-    name?: string;
-    imageUrl?: string;
-    icon?: string;
-    listing?: NftListing;
-    trades?: NftTrade[];
-  }>(api(network, `/items/${genesis}/${tokenIndex}`));
+  return nftRequest<NftItemDetail>(api(network, `/items/${genesis}/${tokenIndex}`));
 }
 
 export async function fetchNftWallet(

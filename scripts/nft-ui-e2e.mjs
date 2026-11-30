@@ -291,15 +291,56 @@ async function screenshots(browser) {
   );
   if (mosaicLoaded < 8)
     throw new Error(`album mosaic loaded tiles ${mosaicLoaded} < 8`);
-  const card = page.locator(".ncard").first();
+  // r3: hover overlay + detail modal + buy confirm (1440)
+  const card = page.locator(".nft-grid .ncard").first();
   if (await card.count()) {
+    await card.hover();
+    await page.waitForTimeout(700);
+    const ctaVisible = await page
+      .locator(".nft-grid .ncard .ncard-cta")
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!ctaVisible) throw new Error("hover buy button not visible on card");
+    const cta = await page.evaluate(() => {
+      const el = document.querySelector(".nft-grid .ncard .ncard-cta");
+      if (!el) return { opacity: 0, bg: "" };
+      const cs = getComputedStyle(el);
+      return { opacity: Number(cs.opacity), bg: cs.backgroundColor };
+    });
+    if (cta.opacity !== 1)
+      throw new Error(`hover CTA opacity ${cta.opacity} != 1`);
+    if (cta.bg !== "rgb(212, 246, 107)")
+      throw new Error(`hover CTA background ${cta.bg} is not lime`);
+    await shot(page, "05a-card-hover");
     await card.click();
-    await page.waitForSelector(".drawer", { timeout: 8000 }).catch(() => {});
-    await shot(page, "05-drawer");
+    await page.waitForSelector(".nft-detail .dm-info", { timeout: 8000 });
+    await page.waitForTimeout(2600);
+    const ownerRow = await page.locator(".nft-detail .dm-prow").count();
+    if (ownerRow < 1) throw new Error("detail modal missing owner/issuer rows");
+    await shot(page, "05b-detail-modal");
+    const buyBtn = page.locator(".nft-detail .dm-cta.btn-lime").first();
+    if (await buyBtn.count()) {
+      await buyBtn.click();
+      await page.waitForSelector(".nft-confirm .cf-rows", { timeout: 6000 });
+      await page.waitForTimeout(600);
+      await shot(page, "05c-buy-confirm");
+      await page
+        .locator(".nft-confirm .ant-modal-close")
+        .click()
+        .catch(() => {});
+    }
     await page
-      .locator(".drawer .dx")
+      .locator(".nft-detail .ant-modal-close")
       .click()
       .catch(() => {});
+    // sort dropdown sanity: default price_asc, options present
+    const sortVal = await page.locator("select.sel").inputValue();
+    if (sortVal !== "price_asc")
+      throw new Error(`default sort ${sortVal} != price_asc`);
+    const optCount = await page.locator("select.sel option").count();
+    if (optCount !== 5) throw new Error(`sort options ${optCount} != 5`);
+    await shot(page, "05d-sort-default");
   }
   const holderGenesis = "005d69cba8c80e6978157e146f998c21288a9d49";
   const holderAddress = "176C9RPWDggnvdVcWG3wrZEJcm1bHTcKM5";
@@ -414,6 +455,27 @@ async function screenshots(browser) {
       document.documentElement.clientWidth,
   );
   if (homeOverflow) consoleErrors.push("390px home has horizontal overflow");
+
+  // r3 mobile: detail + buy confirm at 390
+  await mob.goto(
+    `${BASE}/nft/529cf41a72a1b61fe9c2fb91e7bc05616f9b769c`,
+    { waitUntil: "domcontentloaded" },
+  );
+  await waitNftUi(mob);
+  const mcard = mob.locator(".nft-grid .ncard").first();
+  if (await mcard.count()) {
+    await mcard.click();
+    await mob.waitForSelector(".nft-detail .dm-info", { timeout: 8000 });
+    await mob.waitForTimeout(2400);
+    await shot(mob, "11-mobile-detail-390");
+    const mbuy = mob.locator(".nft-detail .dm-cta.btn-lime").first();
+    if (await mbuy.count()) {
+      await mbuy.click();
+      await mob.waitForSelector(".nft-confirm .cf-rows", { timeout: 6000 });
+      await mob.waitForTimeout(500);
+      await shot(mob, "12-mobile-buy-confirm-390");
+    }
+  }
   await mob.close();
 }
 
@@ -449,9 +511,13 @@ async function buyFirstListing(page) {
   await waitNftUi(page);
   await page.locator(".ncard").first().waitFor({ timeout: 20000 });
   await page.locator(".ncard").first().click();
-  await page.waitForSelector(".drawer .btn-lime", { timeout: 8000 });
+  await page.waitForSelector(".nft-detail .dm-cta.btn-lime", { timeout: 8000 });
+  await page.locator(".nft-detail .dm-cta.btn-lime").click();
+  await page.waitForSelector(".nft-confirm .cf-foot .btn-lime", {
+    timeout: 8000,
+  });
   const marker = finals.length;
-  await page.locator(".drawer .btn-lime").click();
+  await page.locator(".nft-confirm .cf-foot .btn-lime").click();
   const fin = await waitCompletion(marker, 120000);
   await closeSuccess(page);
   return fin;

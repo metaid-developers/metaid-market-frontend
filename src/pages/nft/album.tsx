@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { history, useModel, useParams } from "umi";
+import NftDetailModal from "./DetailModal";
+import { BuyConfirmModal } from "./components";
 import { message, Modal } from "antd";
 import Trans from "@/components/Trans";
 import {
@@ -67,7 +69,7 @@ export default function NftAlbumPage() {
   const [trades, setTrades] = useState<NftTrade[]>([]);
   const [tab, setTab] = useState<"sale" | "mine" | "trades">("sale");
   const [currency, setCurrency] = useState("all");
-  const [sort, setSort] = useState("newest");
+  const [sort, setSort] = useState("price_asc");
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState("");
   const [address, setAddress] = useState("");
@@ -77,7 +79,8 @@ export default function NftAlbumPage() {
     deposits: [],
   });
   const [ownedMeta, setOwnedMeta] = useState<Record<string, any>>({});
-  const [drawer, setDrawer] = useState<NftListing | null>(null);
+  const [detail, setDetail] = useState<NftListing | null>(null);
+  const [confirm, setConfirm] = useState<NftListing | null>(null);
   const [listFor, setListFor] = useState<NftOwnedItem | null>(null);
   const [sign, setSign] = useState<SignProgressState>({ open: false });
   const [loading, setLoading] = useState(false);
@@ -191,12 +194,7 @@ export default function NftAlbumPage() {
     return enabled.filter((c) => keys.includes(c.key));
   }, [collection, currencies]);
 
-  const sortedListings = useMemo(() => {
-    const arr = listings.slice();
-    if (sort === "token")
-      arr.sort((a, b) => Number(a.tokenIndex) - Number(b.tokenIndex));
-    return arr;
-  }, [listings, sort]);
+
 
   const myListingTokens = useMemo(
     () =>
@@ -300,7 +298,8 @@ export default function NftAlbumPage() {
   const buy = async (l: NftListing) => {
     try {
       const buyerAddress = await ensureAddr();
-      setDrawer(null);
+      setConfirm(null);
+      setDetail(null);
       await execute(
         "buy",
         { buyerAddress, listing: { txid: l.txid, vout: l.vout } },
@@ -419,14 +418,14 @@ export default function NftAlbumPage() {
   const baseBannerImgs = (
     collection.previewImages?.length
       ? collection.previewImages
-      : sortedListings.map((x) => x.imageUrl).filter(Boolean)
+      : listings.map((x) => x.imageUrl).filter(Boolean)
   ) as string[];
   const bannerImgs = Array.from({ length: 72 }, (_, i) =>
     baseBannerImgs.length
       ? baseBannerImgs[i % baseBannerImgs.length]
       : undefined,
   );
-  const avatar = collection.avatarUrl || sortedListings[0]?.imageUrl;
+  const avatar = collection.avatarUrl || listings[0]?.imageUrl;
 
   return (
     <div className="nft-page">
@@ -537,16 +536,21 @@ export default function NftAlbumPage() {
               value={sort}
               onChange={(e) => setSort(e.target.value)}
             >
-              <option value="newest">
-                <Trans>最新上架</Trans>
-              </option>
               <option value="price_asc">
-                <Trans>价格 ↑</Trans>
+                <Trans>价格低到高</Trans>
               </option>
               <option value="price_desc">
-                <Trans>价格 ↓</Trans>
+                <Trans>价格高到低</Trans>
               </option>
-              <option value="token">Token #</option>
+              <option value="newest">
+                <Trans>最近上架</Trans>
+              </option>
+              <option value="token_asc">
+                <Trans>编号低到高</Trans>
+              </option>
+              <option value="token_desc">
+                <Trans>编号高到低</Trans>
+              </option>
             </select>
             <input
               className="search"
@@ -559,17 +563,17 @@ export default function NftAlbumPage() {
 
         {tab === "sale" && (
           <>
-            {!sortedListings.length && (
+            {!listings.length && (
               <div className="empty">
                 <Trans>没有符合条件的挂单</Trans>
               </div>
             )}
             <div className="nft-grid">
-              {sortedListings.map((l) => (
+              {listings.map((l) => (
                 <div
                   className="ncard"
                   key={l.outpoint}
-                  onClick={() => setDrawer(l)}
+                  onClick={() => setDetail(l)}
                 >
                   <div className="nimg">
                     <NftImage
@@ -580,6 +584,36 @@ export default function NftAlbumPage() {
                       <span className="locked-badge">
                         <Trans>交易中</Trans>
                       </span>
+                    )}
+                    {address && l.seller === address ? (
+                      <button
+                        className="ncard-cta own"
+                        disabled={loading || l.locked}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cancel(l);
+                        }}
+                      >
+                        <Trans>撤单</Trans>
+                      </button>
+                    ) : l.locked ? (
+                      <button
+                        className="ncard-cta"
+                        disabled
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Trans>交易中</Trans>
+                      </button>
+                    ) : (
+                      <button
+                        className="ncard-cta"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirm(l);
+                        }}
+                      >
+                        <Trans>立即购买</Trans>
+                      </button>
                     )}
                   </div>
                   <div className="nbody">
@@ -810,91 +844,32 @@ export default function NftAlbumPage() {
         )}
       </div>
 
-      {drawer && (
-        <>
-          <div className="drawer-mask" onClick={() => setDrawer(null)} />
-          <div className="drawer">
-            <button className="dx" onClick={() => setDrawer(null)}>
-              ×
-            </button>
-            <NftImage
-              className="dimg"
-              src={drawer.imageUrl}
-              alt={drawer.name || `#${drawer.tokenIndex}`}
-            />
-            <div className="dtitle">
-              {drawer.name || `${collection.name} #${drawer.tokenIndex}`}
-            </div>
-            <div className="drow">
-              <span className="k">
-                <Trans>系列</Trans>
-              </span>
-              <span className="v">{collection.name}</span>
-            </div>
-            <div className="drow">
-              <span className="k">#</span>
-              <span className="v">{drawer.tokenIndex}</span>
-            </div>
-            <div className="drow">
-              <span className="k">
-                <Trans>Seller</Trans>
-              </span>
-              <span className="v">{shortAddr(drawer.seller)}</span>
-            </div>
-            <div className="bd" style={{ marginTop: 14 }}>
-              <div className="drow">
-                <span className="k">
-                  <Trans>价格</Trans>
-                </span>
-                <span className="v">
-                  <PriceTag
-                    currency={drawer.currency}
-                    amount={drawer.price}
-                    compact
-                  />
-                </span>
-              </div>
-              <div className="drow">
-                <span className="k">
-                  {feeRateText(feeConfig.feeBps)} <Trans>平台费</Trans>
-                </span>
-                <span className="v">
-                  <PriceTag
-                    currency={drawer.currency}
-                    amount={drawer.buyerFee}
-                    compact
-                  />
-                </span>
-              </div>
-              <div className="drow">
-                <span className="k">
-                  <Trans>买家支付</Trans>
-                </span>
-                <span className="v">
-                  <PriceTag currency={drawer.currency} amount={drawer.total} />
-                </span>
-              </div>
-            </div>
-            {address && drawer.seller === address ? (
-              <button
-                className="btn-ghost mcta"
-                disabled={loading || drawer.locked}
-                onClick={() => cancel(drawer)}
-              >
-                <Trans>撤单</Trans>
-              </button>
-            ) : (
-              <button
-                className="btn-lime mcta"
-                disabled={loading || drawer.locked}
-                onClick={() => buy(drawer)}
-              >
-                {drawer.locked ? <Trans>交易中</Trans> : <Trans>Buy</Trans>}
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      <NftDetailModal
+        open={!!detail}
+        listing={detail}
+        albumName={collection.name}
+        albumDescription={collection.description}
+        feeText={feeRateText(feeConfig.feeBps)}
+        address={address}
+        loading={loading}
+        currencies={currencies}
+        onClose={() => setDetail(null)}
+        onBuy={(l) => setConfirm(l)}
+        onCancel={(l) => {
+          setDetail(null);
+          cancel(l);
+        }}
+      />
+
+      <BuyConfirmModal
+        open={!!confirm}
+        listing={confirm}
+        albumName={collection.name}
+        feeText={feeRateText(feeConfig.feeBps)}
+        loading={loading}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => confirm && buy(confirm)}
+      />
 
       {listFor && (
         <ListModal
