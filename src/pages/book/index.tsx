@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { message } from "antd";
+import { Tooltip, message } from "antd";
 import {
   LinkOutlined,
   PlusOutlined,
@@ -15,6 +15,7 @@ import Trans from "@/components/Trans";
 import {
   DEFAULT_ORDERBOOK_PRECISION,
   MetaletTokenBalanceItem,
+  OrderbookDepthLevel,
   OrderbookDepthSnapshot,
   OrderbookKlineBar,
   OrderbookLiveOrder,
@@ -1676,6 +1677,92 @@ export default function BookPage() {
   };
 
   // Prepare Ask/Bid rows (Asks sorted highest->lowest toward spread)
+  const getLevelMinFillWall = useCallback(
+    (lvl: OrderbookDepthLevel) => {
+      const minRaw = Number(lvl.minFillToken || 0);
+      if (!Number.isFinite(minRaw) || minRaw <= 0) return null;
+      const maxRaw = Number(lvl.maxMinFillToken || 0);
+      const priceNum = Number(lvl.price);
+      let isWall = false;
+      let estQuoteHuman: string | null = null;
+      if (isTokenPair) {
+        const unitThreshold = Math.pow(10, Math.max(0, tokenDecimals - 2));
+        isWall = minRaw > 100 && (minRaw >= unitThreshold || minRaw >= lvl.tokenAmount * 0.005);
+      } else {
+        const minFillSats = Number.isFinite(priceNum) && priceNum > 0 ? minRaw * priceNum : 0;
+        isWall =
+          minFillSats >= 1_000_000 ||
+          (lvl.tokenAmount > 0 && minRaw >= lvl.tokenAmount * 0.5 && minFillSats >= 100_000);
+        if (minFillSats > 0) {
+          estQuoteHuman = formatRawAmount(String(Math.ceil(minFillSats)), quoteDecimals, 4);
+        }
+      }
+      if (!isWall) return null;
+      const minHuman = formatRawAmount(String(minRaw), tokenDecimals, 4);
+      const maxHuman =
+        maxRaw > minRaw ? formatRawAmount(String(maxRaw), tokenDecimals, 4) : null;
+      return {
+        minRaw,
+        maxRaw,
+        minHuman,
+        maxHuman,
+        estQuoteHuman,
+      };
+    },
+    [isTokenPair, tokenDecimals, quoteDecimals]
+  );
+
+  const renderLevelWallTooltip = (
+    lvl: OrderbookDepthLevel,
+    lvlSide: "ask" | "bid",
+    wall: NonNullable<ReturnType<typeof getLevelMinFillWall>>
+  ) => (
+    <div className="bookWallTipBody">
+      <div className="bookWallTipHead">
+        <span className="dot" />
+        <span>单笔最小成交限制（合约门槛）</span>
+      </div>
+      <div className="bookWallTipMain">
+        <span>{lvlSide === "ask" ? "最少单笔买入" : "最少单笔卖出"}</span>
+        <strong>
+          ≥ {wall.minHuman} {tokenSymbol}
+        </strong>
+      </div>
+      {wall.estQuoteHuman && (
+        <div className="bookWallTipSub">
+          约合 {wall.estQuoteHuman} {quoteSymbol}
+        </div>
+      )}
+      {wall.maxHuman && (
+        <div className="bookWallTipSub">
+          该档位共 {lvl.orderCount} 笔挂单，大单门槛最高 ≥ {wall.maxHuman} {tokenSymbol}
+        </div>
+      )}
+      <div className="bookWallTipFoot">
+        链上合约限制：低于该数量无法吃此档位挂单；可调大数量或点击右侧改挂限价单。
+      </div>
+      {(lvl.lockedCount || 0) > 0 && (
+        <div className="bookWallTipLock">
+          另有 {lvl.lockedCount} 笔 UTXO 正在签单软锁中（25s）
+        </div>
+      )}
+    </div>
+  );
+
+  const renderWallBadgeIcon = () => (
+    <span className="bookMinWallIcon" aria-label="Min fill restriction">
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <rect x="1" y="2" width="4.4" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="6.6" y="2" width="4.4" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="1" y="5.4" width="2.4" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="4.5" y="5.4" width="4.6" height="2.4" rx="0.5" fill="currentColor" />
+        <rect x="10.1" y="5.4" width="0.9" height="2.4" rx="0.4" fill="currentColor" />
+        <rect x="1" y="8.8" width="4.4" height="2.2" rx="0.5" fill="currentColor" />
+        <rect x="6.6" y="8.8" width="4.4" height="2.2" rx="0.5" fill="currentColor" />
+      </svg>
+    </span>
+  );
+
   const displayAsks = useMemo(() => {
     const list = (depth?.asks || []).slice(0, 8);
     return [...list].reverse();
@@ -2071,11 +2158,14 @@ export default function BookPage() {
                 displayAsks.map((lvl) => {
                   const pctW = Math.min(100, Math.round((lvl.tokenAmount / maxAskQty) * 94));
                   const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals, quoteDecimals);
-                  return (
+                  const wall = getLevelMinFillWall(lvl);
+                  const rowBtn = (
                     <button
                       type="button"
                       key={`a-${lvl.price}`}
-                      className={`bookObRow ask ${(lvl.lockedCount || 0) > 0 ? "locked" : ""}`}
+                      className={`bookObRow ask ${(lvl.lockedCount || 0) > 0 ? "locked" : ""} ${
+                        wall ? "hasMinWall" : ""
+                      }`}
                       onClick={() => {
                         if (pHuman !== "—") setPriceInput(pHuman);
                         setSide("buy");
@@ -2088,13 +2178,18 @@ export default function BookPage() {
                         }
                       }}
                       title={
-                        (lvl.lockedCount || 0) > 0
-                          ? `${lvl.lockedCount} UTXO soft-locked (25s)`
-                          : "Click to fill price"
+                        wall
+                          ? undefined
+                          : (lvl.lockedCount || 0) > 0
+                            ? `${lvl.lockedCount} UTXO soft-locked (25s)`
+                            : "Click to fill price"
                       }
                     >
                       <div className="bar" style={{ width: `${pctW}%` }} />
-                      <span className="p">{pHuman}</span>
+                      <span className="p">
+                        <span>{pHuman}</span>
+                        {wall && renderWallBadgeIcon()}
+                      </span>
                       <span>
                         {formatRawAmount(String(lvl.tokenAmount), tokenDecimals, 2)}
                         <i className="cnt">×{lvl.orderCount}</i>
@@ -2103,6 +2198,19 @@ export default function BookPage() {
                         {formatRawAmount(String(lvl.satsTotal), quoteDecimals, 4)}
                       </span>
                     </button>
+                  );
+                  return wall ? (
+                    <Tooltip
+                      key={`a-${lvl.price}`}
+                      placement="right"
+                      color="#161922"
+                      overlayClassName="bookWallTooltip"
+                      title={renderLevelWallTooltip(lvl, "ask", wall)}
+                    >
+                      {rowBtn}
+                    </Tooltip>
+                  ) : (
+                    rowBtn
                   );
                 })
               ) : (
@@ -2134,11 +2242,14 @@ export default function BookPage() {
                 displayBids.map((lvl) => {
                   const pctW = Math.min(100, Math.round((lvl.tokenAmount / maxBidQty) * 94));
                   const pHuman = formatHumanPriceFromRaw(lvl.price, tokenDecimals, quoteDecimals);
-                  return (
+                  const wall = getLevelMinFillWall(lvl);
+                  const rowBtn = (
                     <button
                       type="button"
                       key={`b-${lvl.price}`}
-                      className={`bookObRow bid ${(lvl.lockedCount || 0) > 0 ? "locked" : ""}`}
+                      className={`bookObRow bid ${(lvl.lockedCount || 0) > 0 ? "locked" : ""} ${
+                        wall ? "hasMinWall" : ""
+                      }`}
                       onClick={() => {
                         if (pHuman !== "—") setPriceInput(pHuman);
                         setSide("sell");
@@ -2150,9 +2261,19 @@ export default function BookPage() {
                           }
                         }
                       }}
+                      title={
+                        wall
+                          ? undefined
+                          : (lvl.lockedCount || 0) > 0
+                            ? `${lvl.lockedCount} UTXO soft-locked (25s)`
+                            : "Click to fill price"
+                      }
                     >
                       <div className="bar" style={{ width: `${pctW}%` }} />
-                      <span className="p">{pHuman}</span>
+                      <span className="p">
+                        <span>{pHuman}</span>
+                        {wall && renderWallBadgeIcon()}
+                      </span>
                       <span>
                         {formatRawAmount(String(lvl.tokenAmount), tokenDecimals, 2)}
                         <i className="cnt">×{lvl.orderCount}</i>
@@ -2161,6 +2282,19 @@ export default function BookPage() {
                         {formatRawAmount(String(lvl.satsTotal), quoteDecimals, 4)}
                       </span>
                     </button>
+                  );
+                  return wall ? (
+                    <Tooltip
+                      key={`b-${lvl.price}`}
+                      placement="right"
+                      color="#161922"
+                      overlayClassName="bookWallTooltip"
+                      title={renderLevelWallTooltip(lvl, "bid", wall)}
+                    >
+                      {rowBtn}
+                    </Tooltip>
+                  ) : (
+                    rowBtn
                   );
                 })
               ) : (

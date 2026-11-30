@@ -28,6 +28,8 @@ export interface OrderbookDepthLevel {
   orderCount: number;
   lockedCount?: number;
   cumulativeToken: number;
+  minFillToken?: number;
+  maxMinFillToken?: number;
 }
 
 export interface OrderbookDepthSnapshot {
