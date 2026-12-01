@@ -289,7 +289,10 @@ export default function NftAlbumPage() {
   );
 
   const ensureAddr = async () => {
-    if (!connected) await connect();
+    if (!connected) {
+      const ok = await connect();
+      if (!ok) throw new Error("Please log in first.");
+    }
     const a = await getMvcAddress();
     setAddress(a);
     return a;

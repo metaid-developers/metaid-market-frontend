@@ -34,13 +34,13 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
-  {
-    label: "NFT",
-    key: "/nft",
-    icon: book2,
-    activeIvon: book1,
-  },
-  // Hidden from navigation until Book / Swap are ready for public launch; direct /book and /swap routes remain accessible.
+  // Hidden from navigation until NFT / Book / Swap are ready for public launch; direct /nft, /book, and /swap routes remain accessible.
+  // {
+  //   label: "NFT",
+  //   key: "/nft",
+  //   icon: book2,
+  //   activeIvon: book1,
+  // },
   // {
   //   label: "Book",
   //   key: "/book",

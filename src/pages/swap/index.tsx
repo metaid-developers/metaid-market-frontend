@@ -56,7 +56,7 @@ const SLIPPAGE_PRESETS = [
 ];
 
 export default function SwapPage() {
-  const { network } = useModel("wallet");
+  const { network, connected } = useModel("wallet");
   const { poolId: routePoolId } = useParams<{ poolId?: string }>();
 
   // Pools & Selection
@@ -190,21 +190,34 @@ export default function SwapPage() {
     [network]
   );
 
-  // Auto-detect already-connected Metalet MVC address on mount
+  const prevWalletConnectedRef = useRef<boolean>(connected);
+
+  // Auto-detect already-connected Metalet MVC address only when the app wallet is connected.
+  // Calling wallet.getAddress() before login can trigger Metalet unlock popups.
   useEffect(() => {
-    const wallet = (window as any).metaidwallet;
-    if (wallet && typeof wallet.getAddress === "function") {
-      wallet
-        .getAddress()
-        .then((res: any) => {
-          const addr = typeof res === "string" ? res : res?.address || "";
-          if (addr && addr.startsWith("1")) {
-            setMvcAddress(addr);
-          }
-        })
-        .catch(() => undefined);
+    const wasConnected = prevWalletConnectedRef.current;
+    prevWalletConnectedRef.current = connected;
+    if (!connected) {
+      if (wasConnected) setMvcAddress("");
+      return;
     }
-  }, []);
+    const wallet = (window as any).metaidwallet;
+    if (!wallet || typeof wallet.getAddress !== "function") return;
+    let cancelled = false;
+    wallet
+      .getAddress()
+      .then((res: any) => {
+        if (cancelled) return;
+        const addr = typeof res === "string" ? res : res?.address || "";
+        if (addr && addr.startsWith("1")) {
+          setMvcAddress(addr);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [connected]);
 
   useEffect(() => {
     void loadPools(false);
@@ -236,7 +249,15 @@ export default function SwapPage() {
     setConnectingMvc(true);
     try {
       if (typeof wallet.connect === "function") {
-        await wallet.connect();
+        const connRes = await wallet.connect();
+        if (
+          connRes?.status === "locked" ||
+          connRes?.status === "canceled" ||
+          connRes?.status === "no-wallets" ||
+          connRes?.status === "not-logged-in"
+        ) {
+          return;
+        }
       }
       const res = await wallet.getAddress();
       const addr = typeof res === "string" ? res : res?.address || "";

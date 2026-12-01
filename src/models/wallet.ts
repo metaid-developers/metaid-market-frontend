@@ -105,9 +105,64 @@ export default () => {
   const authRef = useRef<{ params?: AuthParams; publicKey?: string; expiresAt: number }>({
     expiresAt: 0,
   });
+  const connectedRef = useRef<boolean>(false);
+  connectedRef.current = connected;
   const sessionSeqRef = useRef<number>(0);
   const validatedTokenRef = useRef<string>("");
   const pendingAuthRef = useRef<Promise<AuthParams> | null>(null);
+  const connectingRef = useRef<Promise<boolean> | null>(null);
+  const initInFlightRef = useRef<Promise<void> | null>(null);
+
+  const getStoredWalletParams = useCallback((): { address: string; pub: string } | null => {
+    const raw = readStorage("walletParams");
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed.address === "string" &&
+        parsed.address &&
+        typeof parsed.pub === "string" &&
+        parsed.pub
+      ) {
+        return parsed;
+      }
+    } catch {
+      // ignore malformed storage
+    }
+    return null;
+  }, []);
+
+  const getValidCachedAuthSession = useCallback(
+    (publicKey: string, now = Date.now()) => {
+      if (
+        authRef.current.params &&
+        authRef.current.publicKey === publicKey &&
+        authRef.current.expiresAt > now + AUTH_SESSION_LEEWAY_MS
+      ) {
+        return {
+          params: authRef.current.params,
+          expiresAt: authRef.current.expiresAt,
+          fromStorage: false,
+        };
+      }
+      const stored = readAuthSession();
+      if (
+        stored &&
+        stored.network === curNetwork &&
+        stored.publicKey === publicKey &&
+        stored.expiresAt > now + AUTH_SESSION_LEEWAY_MS
+      ) {
+        return {
+          params: { "X-Session": stored.token },
+          expiresAt: stored.expiresAt,
+          fromStorage: true,
+        };
+      }
+      return null;
+    },
+    []
+  );
 
   const createAuthParams = useCallback(async (publicKey: string) => {
     if (pendingAuthRef.current) {
@@ -179,10 +234,32 @@ export default () => {
   }, []);
 
   const verifyRestoredSession = useCallback(
-    (publicKey: string, address: string, params: AuthParams, seq: number) => {
+    (
+      publicKey: string,
+      address: string,
+      params: AuthParams,
+      seq: number,
+      interactive: boolean
+    ) => {
       const token = params["X-Session"];
       if (!token || validatedTokenRef.current === token) return;
       validatedTokenRef.current = token;
+      const handleInvalidSession = () => {
+        authRef.current = { expiresAt: 0 };
+        validatedTokenRef.current = "";
+        clearAuthSession();
+        if (!interactive) {
+          if (sessionSeqRef.current === seq) {
+            void disConnect();
+          }
+          return;
+        }
+        return createAuthParams(publicKey).catch(() => {
+          if (sessionSeqRef.current === seq) {
+            void disConnect();
+          }
+        });
+      };
       void authTest(
         curNetwork,
         { address },
@@ -191,28 +268,14 @@ export default () => {
         .then((ret) => {
           if (sessionSeqRef.current !== seq) return;
           if (ret && ret.code !== 0) {
-            authRef.current = { expiresAt: 0 };
-            validatedTokenRef.current = "";
-            clearAuthSession();
-            return createAuthParams(publicKey).catch(() => {
-              if (sessionSeqRef.current === seq) {
-                void disConnect();
-              }
-            });
+            return handleInvalidSession();
           }
         })
         .catch((err: any) => {
           if (sessionSeqRef.current !== seq) return;
           const status = err?.response?.status ?? err?.data?.status;
           if (status === 401 || status === 403) {
-            authRef.current = { expiresAt: 0 };
-            validatedTokenRef.current = "";
-            clearAuthSession();
-            void createAuthParams(publicKey).catch(() => {
-              if (sessionSeqRef.current === seq) {
-                void disConnect();
-              }
-            });
+            void handleInvalidSession();
           } else {
             // Transient network error: keep current session and allow retry later
             validatedTokenRef.current = "";
@@ -223,36 +286,32 @@ export default () => {
   );
 
   const ensureAuthParams = useCallback(
-    async (publicKey: string, address: string, seq: number) => {
-      const now = Date.now();
-      if (
-        authRef.current.params &&
-        authRef.current.publicKey === publicKey &&
-        authRef.current.expiresAt > now + AUTH_SESSION_LEEWAY_MS
-      ) {
-        return authRef.current.params;
-      }
-      const stored = readAuthSession();
-      if (
-        stored &&
-        stored.network === curNetwork &&
-        stored.publicKey === publicKey &&
-        stored.expiresAt > now + AUTH_SESSION_LEEWAY_MS
-      ) {
-        const params = { "X-Session": stored.token };
-        authRef.current = {
-          params,
-          publicKey,
-          expiresAt: stored.expiresAt,
-        };
-        setAuthParams(params);
-        verifyRestoredSession(publicKey, address, params, seq);
-        return params;
+    async (
+      publicKey: string,
+      address: string,
+      seq: number,
+      interactive: boolean
+    ) => {
+      const cached = getValidCachedAuthSession(publicKey);
+      if (cached) {
+        if (cached.fromStorage) {
+          authRef.current = {
+            params: cached.params,
+            publicKey,
+            expiresAt: cached.expiresAt,
+          };
+          setAuthParams(cached.params);
+          verifyRestoredSession(publicKey, address, cached.params, seq, interactive);
+        }
+        return cached.params;
       }
       clearAuthSession();
+      if (!interactive) {
+        throw new Error("auth session expired");
+      }
       return createAuthParams(publicKey);
     },
-    [createAuthParams, verifyRestoredSession]
+    [createAuthParams, getValidCachedAuthSession, verifyRestoredSession]
   );
 
   const hydrateWalletProfileAndBalance = useCallback(
@@ -295,53 +354,93 @@ export default () => {
     []
   );
 
-  const connect = async () => {
-    if (!checkExtension()) return;
-    setInitializing(true);
-    try {
-      let { network: _net, status } = await window.metaidwallet.getNetwork();
-      let _wallet: IMetaletWalletForBtc | undefined = undefined;
-      if (status === "not-connected") {
-        _wallet = await MetaletWalletForBtc.create();
-        _net = (await window.metaidwallet.getNetwork()).network;
-      }
-      if (_net !== curNetwork) {
-        const ret = await window.metaidwallet.switchNetwork(
-          curNetwork === "testnet" ? "testnet" : "livenet"
-        );
-        if (ret.status === "canceled") return;
-        const { network: switchedNet } = await window.metaidwallet.getNetwork();
-        if (switchedNet !== curNetwork) {
-          return;
-        }
-      }
-      if (_wallet === undefined) {
-        _wallet = await MetaletWalletForBtc.create();
-      }
-      if (!_wallet.address) return;
-
-      const publicKey = await window.metaidwallet.btc.getPublicKey();
-      const seq = ++sessionSeqRef.current;
+  const connect = async (): Promise<boolean> => {
+    if (!checkExtension()) return false;
+    if (connectingRef.current) return connectingRef.current;
+    const task = (async (): Promise<boolean> => {
+      setInitializing(true);
       try {
-        await ensureAuthParams(publicKey, _wallet.address, seq);
-      } catch (err) {
-        console.log(err);
-        return;
-      }
-      if (sessionSeqRef.current !== seq) return;
+        const initialNet = await window.metaidwallet.getNetwork();
+        let _net = initialNet?.network;
+        const status = initialNet?.status;
+        if (
+          status === "locked" ||
+          status === "no-wallets" ||
+          status === "not-logged-in"
+        ) {
+          return false;
+        }
+        let _wallet: IMetaletWalletForBtc | undefined = undefined;
+        if (status === "not-connected") {
+          _wallet = await MetaletWalletForBtc.create();
+          if (!_wallet?.address) return false;
+          const afterConnectNet = await window.metaidwallet.getNetwork();
+          if (
+            afterConnectNet?.status === "locked" ||
+            afterConnectNet?.status === "not-connected"
+          ) {
+            return false;
+          }
+          _net = afterConnectNet?.network;
+        }
+        if (_net !== curNetwork) {
+          const ret = await window.metaidwallet.switchNetwork(
+            curNetwork === "testnet" ? "testnet" : "livenet"
+          );
+          if (
+            !ret ||
+            ret.status === "canceled" ||
+            ret.status === "locked" ||
+            ret.status === "not-connected"
+          ) {
+            return false;
+          }
+          const switchedRes = await window.metaidwallet.getNetwork();
+          if (switchedRes?.network !== curNetwork) {
+            return false;
+          }
+        }
+        if (_wallet === undefined) {
+          _wallet = await MetaletWalletForBtc.create();
+        }
+        if (!_wallet?.address) return false;
 
-      const _walletParams = {
-        address: _wallet.address,
-        pub: publicKey,
-      };
-      writeStorage("walletParams", JSON.stringify(_walletParams));
-      setNetwork(curNetwork);
-      setConnected(true);
-      setBTCAddress(_wallet.address);
-      setAddressType(determineAddressInfo(_wallet.address).toUpperCase());
-      hydrateWalletProfileAndBalance(_wallet, curNetwork, seq);
+        const publicKey = await window.metaidwallet.btc.getPublicKey();
+        if (typeof publicKey !== "string" || !publicKey) return false;
+        const seq = ++sessionSeqRef.current;
+        try {
+          await ensureAuthParams(publicKey, _wallet.address, seq, true);
+        } catch (err) {
+          console.log(err);
+          return false;
+        }
+        if (sessionSeqRef.current !== seq) return false;
+
+        const _walletParams = {
+          address: _wallet.address,
+          pub: publicKey,
+        };
+        writeStorage("walletParams", JSON.stringify(_walletParams));
+        setNetwork(curNetwork);
+        setConnected(true);
+        setBTCAddress(_wallet.address);
+        setAddressType(determineAddressInfo(_wallet.address).toUpperCase());
+        hydrateWalletProfileAndBalance(_wallet, curNetwork, seq);
+        return true;
+      } catch (err) {
+        console.log(err, "connect");
+        return false;
+      } finally {
+        setInitializing(false);
+      }
+    })();
+    connectingRef.current = task;
+    try {
+      return await task;
     } finally {
-      setInitializing(false);
+      if (connectingRef.current === task) {
+        connectingRef.current = null;
+      }
     }
   };
 
@@ -387,23 +486,37 @@ export default () => {
   };
 
   const init = useCallback(async () => {
-    try {
-      if (walletName === "metalet" && window.metaidwallet) {
-        const _network = (await window.metaidwallet.getNetwork()).network;
-        if (_network !== curNetwork) {
-          void disConnect();
+    if (initInFlightRef.current) {
+      return initInFlightRef.current;
+    }
+    const task = (async () => {
+      try {
+        const _walletParams = getStoredWalletParams();
+        if (!_walletParams) {
+          if (connectedRef.current || authRef.current.params) {
+            void disConnect();
+          }
           return;
         }
-        setNetwork(_network);
-        const walletParams = readStorage("walletParams");
-        if (walletParams) {
-          let _walletParams: { address: string; pub: string };
-          try {
-            _walletParams = JSON.parse(walletParams);
-          } catch {
+        // Never query window.metaidwallet during automatic init/polling unless
+        // this tab has an unexpired cached auth session. Calling getNetwork()
+        // or btc.getAddress() when Metalet is locked spawns unlock popups, and
+        // falling back to btc.signMessage() would pop up without a user click.
+        const cachedSession = getValidCachedAuthSession(_walletParams.pub);
+        if (!cachedSession) {
+          if (connectedRef.current || authRef.current.params) {
+            void disConnect();
+          }
+          return;
+        }
+        if (walletName === "metalet" && window.metaidwallet) {
+          const netRes = await window.metaidwallet.getNetwork();
+          const _network = netRes?.network;
+          if (_network !== curNetwork) {
             void disConnect();
             return;
           }
+          setNetwork(_network);
           const _wallet = MetaletWalletForBtc.restore({
             ..._walletParams,
             internal: window.metaidwallet,
@@ -418,7 +531,7 @@ export default () => {
           }
           const seq = ++sessionSeqRef.current;
           try {
-            await ensureAuthParams(pubKey, btcAddr, seq);
+            await ensureAuthParams(pubKey, btcAddr, seq, false);
           } catch (err) {
             console.log(err);
             void disConnect();
@@ -433,15 +546,35 @@ export default () => {
           hydrateWalletProfileAndBalance(_wallet, _network, seq);
           return;
         }
+      } catch (err) {
+        console.log(err, "init");
+      } finally {
+        setInitializing(false);
       }
-    } catch (err) {
-      console.log(err, "init");
+    })();
+    initInFlightRef.current = task;
+    try {
+      return await task;
     } finally {
-      setInitializing(false);
+      if (initInFlightRef.current === task) {
+        initInFlightRef.current = null;
+      }
     }
-  }, [walletName, disConnect, ensureAuthParams, hydrateWalletProfileAndBalance]);
+  }, [
+    walletName,
+    disConnect,
+    ensureAuthParams,
+    getStoredWalletParams,
+    getValidCachedAuthSession,
+    hydrateWalletProfileAndBalance,
+  ]);
 
   useEffect(() => {
+    const _walletParams = getStoredWalletParams();
+    if (!_walletParams || !getValidCachedAuthSession(_walletParams.pub)) {
+      setInitializing(false);
+      return;
+    }
     if (window.metaidwallet) {
       void init();
       return;
@@ -461,7 +594,7 @@ export default () => {
     return () => {
       window.clearInterval(timer);
     };
-  }, [init]);
+  }, [init, getStoredWalletParams, getValidCachedAuthSession]);
 
   useEffect(() => {
     const handleAccountChange = (newAccount: any) => {
@@ -484,9 +617,30 @@ export default () => {
         window.metaidwallet.removeListener("networkChanged", handleNetChange);
       }
     };
-  }, [walletName, connected]);
+  }, [walletName, connected, disConnect]);
 
-  const updateWalletInfo = useIntervalAsync(init, 60000);
+  useEffect(() => {
+    if (!connected) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (cancelled) return;
+      timer = window.setTimeout(async () => {
+        if (cancelled) return;
+        if (document.visibilityState !== "hidden") {
+          await init();
+        }
+        schedule();
+      }, 60000);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [connected, init]);
+
+  const updateWalletInfo = init;
   const updateFeeRate = useIntervalAsync(fetchFeeRate, 60000);
   const updateBTCPrice = useIntervalAsync(fetchBTCPrice, 60000);
 

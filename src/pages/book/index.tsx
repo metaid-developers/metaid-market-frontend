@@ -104,7 +104,7 @@ const INITIAL_MODAL: BookSignModalState = {
 };
 
 export default function BookPage() {
-  const { network, feeRate: walletFeeRate } = useModel("wallet");
+  const { network, connected, feeRate: walletFeeRate } = useModel("wallet");
   const { pair: routePair, quote: routeQuote } = useParams<{
     pair?: string;
     quote?: string;
@@ -335,7 +335,15 @@ export default function BookPage() {
     setConnectingMvc(true);
     try {
       if (typeof wallet.connect === "function") {
-        await wallet.connect().catch(() => undefined);
+        const connRes = await wallet.connect().catch(() => undefined);
+        if (
+          connRes?.status === "locked" ||
+          connRes?.status === "canceled" ||
+          connRes?.status === "no-wallets" ||
+          connRes?.status === "not-logged-in"
+        ) {
+          return;
+        }
       }
       const res = await wallet.getAddress();
       const addr = typeof res === "string" ? res : res?.address || "";
@@ -354,18 +362,32 @@ export default function BookPage() {
     }
   }, []);
 
-  // Auto-detect existing Metalet MVC address silently
+  const prevWalletConnectedRef = useRef<boolean>(connected);
+
+  // Auto-detect existing Metalet MVC address only when the app wallet is connected.
+  // Calling wallet.getAddress() before login can trigger Metalet unlock popups.
   useEffect(() => {
+    const wasConnected = prevWalletConnectedRef.current;
+    prevWalletConnectedRef.current = connected;
+    if (!connected) {
+      if (wasConnected) setMvcAddress("");
+      return;
+    }
     const wallet = (window as any).metaidwallet;
     if (!wallet || typeof wallet.getAddress !== "function") return;
+    let cancelled = false;
     wallet
       .getAddress()
       .then((res: any) => {
+        if (cancelled) return;
         const addr = typeof res === "string" ? res : res?.address || "";
         if (addr) setMvcAddress(addr);
       })
       .catch(() => undefined);
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [connected]);
 
   useEffect(() => {
     void refreshWalletBalances();
