@@ -36,13 +36,13 @@ const items = [
     icon: launch,
     activeIvon: launch,
   },
-  {
-    label: "Bridge",
-    key: "/bridge",
-    icon: bridge2,
-    activeIvon: bridge1,
-  },
-  // Hidden from navigation until Book / Swap are ready for public launch; direct /book and /swap routes remain accessible.
+  // Hidden from navigation until Bridge / Book / Swap are ready for public launch; direct /bridge, /book and /swap routes remain accessible.
+  // {
+  //   label: "Bridge",
+  //   key: "/bridge",
+  //   icon: bridge2,
+  //   activeIvon: bridge1,
+  // },
   // {
   //   label: "Book",
   //   key: "/book",
